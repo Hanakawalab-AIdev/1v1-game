@@ -13,40 +13,46 @@
   const C = SG.C;
 
   // level 0 = practice dummy (walks around, never attacks)
+  // dash: chance to use the dodge-dash when a stomp is coming · items: chance to go for a pickup ·
+  // hazards: steps off platforms that an announced stage event is about to remove / electrify.
   const LEVELS = {
-    0: { react: 30, interval: 40, err: 0, mistake: 0, plan: false, predict: false, dodge: 0, climb: false, invulnAware: false, awareness: 0, randomJump: 0, nearJump: 0 },
-    1: { react: 30, interval: 26, err: 70, mistake: 0.4, plan: false, predict: false, dodge: 0.05, climb: false, invulnAware: false, awareness: 260, randomJump: 0.1, nearJump: 0.25 },
-    2: { react: 22, interval: 16, err: 40, mistake: 0.3, plan: false, predict: false, dodge: 0.2, climb: false, invulnAware: false, awareness: 900, randomJump: 0.06, nearJump: 0.5 },
-    3: { react: 16, interval: 12, err: 22, mistake: 0.3, plan: true, options: 'basic', predict: false, dodge: 0.35, climb: true, invulnAware: false, awareness: 9999, randomJump: 0, nearJump: 0 },
-    4: { react: 9, interval: 6, err: 12, mistake: 0.12, plan: true, options: 'normal', predict: true, dodge: 0.75, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0 },
-    5: { react: 6, interval: 4, err: 5, mistake: 0.06, plan: true, options: 'full', predict: true, dodge: 0.9, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0 },
+    0: { react: 30, interval: 40, err: 0, mistake: 0, plan: false, predict: false, dodge: 0, climb: false, invulnAware: false, awareness: 0, randomJump: 0, nearJump: 0, dash: 0, items: 0, hazards: false },
+    1: { react: 30, interval: 26, err: 70, mistake: 0.4, plan: false, predict: false, dodge: 0.05, climb: false, invulnAware: false, awareness: 260, randomJump: 0.1, nearJump: 0.25, dash: 0, items: 0.1, hazards: false },
+    2: { react: 22, interval: 16, err: 40, mistake: 0.3, plan: false, predict: false, dodge: 0.2, climb: false, invulnAware: false, awareness: 900, randomJump: 0.06, nearJump: 0.5, dash: 0.1, items: 0.3, hazards: false },
+    3: { react: 16, interval: 12, err: 22, mistake: 0.3, plan: true, options: 'basic', predict: false, dodge: 0.35, climb: true, invulnAware: false, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.3, items: 0.6, hazards: true },
+    4: { react: 9, interval: 6, err: 12, mistake: 0.12, plan: true, options: 'normal', predict: true, dodge: 0.75, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.55, items: 0.85, hazards: true },
+    5: { react: 6, interval: 4, err: 5, mistake: 0.06, plan: true, options: 'full', predict: true, dodge: 0.9, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.75, items: 1, hazards: true },
   };
   SG.AI_LEVELS = LEVELS;
 
   const snap = (p) => ({
     index: p.index, x: p.x, y: p.y, w: p.w, h: p.h, vx: p.vx, vy: p.vy, onGround: p.onGround,
     invuln: p.invuln, riding: p.riding, facing: p.facing, coyote: p.coyote, jumpBuffer: p.jumpBuffer,
-    prevBottom: p.prevBottom, score: 0,
+    prevBottom: p.prevBottom, score: 0, dash: p.dash || 0, effect: p.effect || '', effectT: p.effectT || 0,
   });
 
-  const mkInput = (dir, jumpHeld, jumpPressed) => ({ left: dir < 0, right: dir > 0, jumpHeld: !!jumpHeld, jumpPressed: !!jumpPressed });
+  const mkInput = (dir, jumpHeld, jumpPressed, dodge) => ({ left: dir < 0, right: dir > 0, jumpHeld: !!jumpHeld, jumpPressed: !!jumpPressed, dodgePressed: !!dodge });
 
+  // The AI imagines futures on a copy of the stage with the same public rules (gravity, speed, wind).
   function cloneStage(stage) {
     return {
       width: stage.width,
       groundY: stage.groundY,
+      gravity: stage.gravity, maxFall: stage.maxFall, speed: stage.speed, wind: stage.wind, shrink: stage.shrink, dodge: false,
       platforms: stage.platforms.map((pl) => ({
-        baseX: pl.baseX, baseY: pl.baseY, w: pl.w, h: pl.h, move: pl.move,
+        baseX: pl.baseX, baseY: pl.baseY, baseW: pl.baseW, w: pl.w, h: pl.h, move: pl.move, off: pl.off,
         x: pl.x, y: pl.y, prevX: pl.prevX, prevY: pl.prevY, dx: pl.dx, dy: pl.dy,
       })),
     };
   }
 
   function resetClone(clone, stage) {
+    clone.wind = stage.wind;
+    clone.shrink = stage.shrink;
     for (let i = 0; i < stage.platforms.length; i++) {
       const s = stage.platforms[i];
       const d = clone.platforms[i];
-      d.x = s.x; d.y = s.y; d.prevX = s.prevX; d.prevY = s.prevY; d.dx = s.dx; d.dy = s.dy;
+      d.x = s.x; d.y = s.y; d.w = s.w; d.prevX = s.prevX; d.prevY = s.prevY; d.dx = s.dx; d.dy = s.dy; d.off = s.off;
     }
   }
 
@@ -67,6 +73,7 @@
     let wanderTarget = -1;
     let stuck = 0;
     let lastX = -1;
+    let pendingDodge = false; // one-tick dodge press decided by decide()
     const ai = { level, cfg, mode: 'wait', planLen: 0, lastScore: 0 };
 
     ai.reset = function () {
@@ -74,6 +81,7 @@
       plan = [];
       nav = SG.NO_INPUT;
       nextDecision = 0;
+      pendingDodge = false;
       ai.mode = 'wait';
     };
 
@@ -97,14 +105,17 @@
         SG.updatePlatforms(sc, world.time + 1 + k);
         SG.stepPlayer(me, input, sc, true, null);
         if (cfg.predict) SG.stepPlayer(o, mkInput(Math.sign(o.vx), o.vy < 0, false), sc, true, null);
-        else if (o.invuln > 0) o.invuln--;
+        else {
+          if (o.invuln > 0) o.invuln--;
+          if (o.dash > 0) o.dash--;
+        }
         if (SG.overlaps(me, o)) {
-          const iHit = me.vy > 0 && me.prevBottom <= o.y + C.STOMP_TOLERANCE;
+          const iHit = me.vy > 0 && me.prevBottom <= o.y + C.STOMP_TOLERANCE && !(o.dash > SG.R.DASH_EVADE);
           const theyHit = cfg.predict && o.vy > 0 && o.prevBottom <= me.y + C.STOMP_TOLERANCE && me.invuln <= k;
           if (theyHit && !iHit) { score = -1000; break; }
           if (iHit) {
             if (o.invuln > 0 && cfg.invulnAware) { score = -50; break; }
-            score = 1000 - k * 8 - cand.delay * 2;
+            score = 1000 - k * 8 - cand.delay * 2 - (o.effect === 'shield' ? 400 : 0); // a shield only breaks
             inputs.length = k + 1;
             break;
           }
@@ -175,15 +186,35 @@
         return;
       }
 
+      const awayDir = () => {
+        let away = dx > 0 ? -1 : 1;
+        if (dx === 0) away = myCx < stage.width / 2 ? 1 : -1;
+        if ((away < 0 && self.x < 60) || (away > 0 && self.x > stage.width - self.w - 60)) away = -away;
+        return away;
+      };
+      const canDash = stage.dodge && self.dash === 0 && self.dashCd === 0 && (self.onGround || !self.airDash);
+
+      // --- Hazards (levels 3+): step off a platform that an announced event will remove or electrify.
+      const E = world.ev;
+      const evDef = stage.def && stage.def.event;
+      const hazardPl = cfg.hazards && world.useEvents && E && E.phase !== 'idle' && evDef && (evDef.kind === 'drop' || evDef.kind === 'zap') ? evDef.platforms : null;
+      if (hazardPl && self.riding >= 0 && hazardPl.includes(self.riding)) {
+        const pl = stage.platforms[self.riding];
+        const left = myCx - pl.x < pl.x + pl.w - myCx;
+        nav = mkInput(left ? -1 : 1, false, false);
+        ai.mode = 'hazard';
+        return;
+      }
+
       // --- Defence: avoid being under a falling opponent, and avoid an invulnerable one.
       const meSafe = cfg.invulnAware && self.invuln > 15;
       const above = oBottom < self.y + 10 && Math.abs(dx) < 80 && opp.vy > -4 && self.y - oBottom < 170;
       const dangerous = cfg.invulnAware && opp.invuln > 15 && Math.abs(dx) < 150 && oBottom <= myBottom + 20;
       if (!meSafe && (above || dangerous) && rng() < cfg.dodge) {
-        let away = dx > 0 ? -1 : 1;
-        if (dx === 0) away = myCx < stage.width / 2 ? 1 : -1;
-        if ((away < 0 && self.x < 30) || (away > 0 && self.x > stage.width - self.w - 30)) away = -away;
+        const away = awayDir();
         nav = mkInput(away, false, false);
+        // a stomp is about to land: dodge-dash out from under it
+        if (above && canDash && opp.vy > 0 && self.y - oBottom < 60 && rng() < cfg.dash) pendingDodge = true;
         ai.mode = 'evade';
         return;
       }
@@ -224,7 +255,13 @@
         }
         ai.lastScore = best ? best.score : 0;
         if (best && best.score <= 0 && danger && safest && rng() < cfg.dodge) {
-          // Some imagined futures end with me being stomped: take the safest one for a moment.
+          // Some imagined futures end with me being stomped: dash away, or take the safest one for a moment.
+          if (canDash && rng() < cfg.dash) {
+            nav = mkInput(awayDir(), false, false);
+            pendingDodge = true;
+            ai.mode = 'dash';
+            return;
+          }
           plan = safest.inputs.slice(0, 10);
           ai.mode = 'defend';
           return;
@@ -254,25 +291,42 @@
         }
       }
 
-      // --- Navigation.
+      // --- Navigation (toward the opponent, or toward a pickup that is closer to me than to them).
+      let tCx = oCx;
+      let tBottom = oBottom;
       let goalX = oCx + aimOffset;
       ai.mode = 'chase';
-      if (oBottom < myBottom - 30) {
+      const it = world.item;
+      if (it && cfg.items > 0 && self.invuln === 0) {
+        const icx = it.x + it.w / 2;
+        const ib = it.y + it.h;
+        const myD = Math.abs(icx - myCx) + Math.abs(ib - myBottom);
+        const oD = Math.abs(icx - oCx) + Math.abs(ib - oBottom);
+        if (myD < oD + 80 && rng() < cfg.items) {
+          tCx = icx;
+          tBottom = ib + 14;
+          goalX = icx;
+          ai.mode = 'item';
+        }
+      }
+      if (tBottom < myBottom - 30) {
         if (cfg.climb) {
           // Find a reachable platform (they are one-way: jump up through it from below).
           let bestPl = null;
           let bestCost = Infinity;
-          for (const pl of stage.platforms) {
+          for (let pi = 0; pi < stage.platforms.length; pi++) {
+            const pl = stage.platforms[pi];
+            if (pl.off || (hazardPl && hazardPl.includes(pi))) continue;
             if (pl.y >= myBottom - 8 || pl.y < myBottom - 112) continue;
             const pc = pl.x + pl.w / 2;
-            const cost = Math.abs(pc - oCx) + Math.abs(pl.y - oBottom) * 0.6 + Math.abs(pc - myCx) * 0.4;
+            const cost = Math.abs(pc - tCx) + Math.abs(pl.y - tBottom) * 0.6 + Math.abs(pc - myCx) * 0.4;
             if (cost < bestCost) { bestCost = cost; bestPl = pl; }
           }
           if (bestPl) {
             const inside = myCx > bestPl.x + 8 && myCx < bestPl.x + bestPl.w - 8;
             const near = myCx > bestPl.x - 40 && myCx < bestPl.x + bestPl.w + 40;
             if (grounded && (inside || near)) {
-              const target = SG.clamp(oCx, bestPl.x + 12, bestPl.x + bestPl.w - 12);
+              const target = SG.clamp(tCx, bestPl.x + 12, bestPl.x + bestPl.w - 12);
               startJumpPlan((s) => {
                 const d = target - (s.x + s.w / 2);
                 return Math.abs(d) < 5 ? 0 : Math.sign(d);
@@ -342,7 +396,9 @@
         if (plan.length) return ai.think.continuePlan(self, opp);
       }
       ai.planLen = plan.length;
-      return { left: nav.left, right: nav.right, jumpHeld: false, jumpPressed: false };
+      const dodge = pendingDodge;
+      pendingDodge = false;
+      return { left: nav.left, right: nav.right, jumpHeld: false, jumpPressed: false, dodgePressed: dodge };
     };
 
     ai.think.continuePlan = function (self, opp) {

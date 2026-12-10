@@ -142,6 +142,22 @@
     respawn: [100, () => { [523, 659, 784].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.1, vol: 0.06, delay: i * 0.04 })); }],
     suddenDeath: [500, () => { for (let i = 0; i < 3; i++) tone({ type: 'sawtooth', f0: 330, f1: 660, dur: 0.18, vol: 0.08, delay: i * 0.22 }); }],
     roundWin: [300, () => { [659, 784, 988, 1319].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.14, vol: 0.09, delay: i * 0.09 })); }],
+    // v1.2: dodge, pickups, events, call-outs, unlocks
+    dash: [60, (o) => noise({ dur: 0.14, vol: 0.12, filter: 'bandpass', freq: 900, freq1: 3200, q: 1.2, pan: panFor(o.who) })],
+    evade: [120, (o) => { const p = panFor(o.who); tone({ type: 'triangle', f0: 1200, f1: 1800, dur: 0.1, vol: 0.08, pan: p }); tone({ type: 'triangle', f0: 1600, f1: 2400, dur: 0.1, vol: 0.06, delay: 0.06, pan: p }); }],
+    shieldBreak: [100, (o) => { const p = panFor(o.who); noise({ dur: 0.3, vol: 0.18, filter: 'highpass', freq: 2500, pan: p }); [2093, 1568, 1319].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.12, vol: 0.07, delay: i * 0.05, pan: p })); }],
+    itemSpawn: [300, () => { [1319, 1760, 2093].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.12, vol: 0.05, delay: i * 0.07 })); }],
+    pickup: [100, (o) => { const p = panFor(o.who); [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.08, vol: 0.07, delay: i * 0.045, pan: p })); }],
+    itemGone: [150, () => tone({ type: 'triangle', f0: 660, f1: 220, dur: 0.18, vol: 0.08 })],
+    warn: [400, () => { for (let i = 0; i < 2; i++) tone({ type: 'square', f0: 988, dur: 0.09, vol: 0.07, delay: i * 0.16 }); }],
+    ev_wind: [400, () => noise({ dur: 1.4, vol: 0.12, filter: 'bandpass', freq: 400, freq1: 1400, q: 0.6 })],
+    ev_drop: [400, () => { noise({ dur: 0.6, vol: 0.2, freq: 500, freq1: 80 }); tone({ type: 'sine', f0: 90, f1: 40, dur: 0.6, vol: 0.25 }); }],
+    ev_bass: [400, () => { tone({ type: 'sine', f0: 110, f1: 32, dur: 0.55, vol: 0.45 }); noise({ dur: 0.25, vol: 0.12, freq: 300 }); }],
+    ev_zap: [400, () => { noise({ dur: 0.5, vol: 0.3, filter: 'highpass', freq: 1500, freq1: 300 }); tone({ type: 'sawtooth', f0: 1800, f1: 90, dur: 0.35, vol: 0.12 }); }],
+    zapHit: [100, (o) => tone({ type: 'sawtooth', f0: 600, f1: 1400, dur: 0.18, vol: 0.1, pan: panFor(o.who) })],
+    callout: [150, (o) => { const p = panFor(o.who); tone({ type: 'square', f0: 1319, dur: 0.06, vol: 0.06, delay: 0.2, pan: p }); tone({ type: 'square', f0: 1760, dur: 0.12, vol: 0.06, delay: 0.26, pan: p }); }],
+    step: [150, () => { tone({ type: 'sine', f0: 1047, dur: 0.1, vol: 0.1 }); tone({ type: 'sine', f0: 1568, dur: 0.16, vol: 0.1, delay: 0.08 }); }],
+    unlock: [500, () => { [784, 1047, 1319, 1568, 2093].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.14, vol: 0.09, delay: i * 0.07 })); }],
     victory: [800, () => {
       const seq = [['C5', 0, 0.12], ['E5', 0.12, 0.12], ['G5', 0.24, 0.12], ['C6', 0.36, 0.3], ['A5', 0.72, 0.12], ['B5', 0.84, 0.12], ['C6', 0.96, 0.7]];
       for (const [n, t, d] of seq) {

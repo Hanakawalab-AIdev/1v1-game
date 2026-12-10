@@ -5,11 +5,14 @@
   'use strict';
   const SG = root.SG;
 
+  // Default colours (HUD accents). The fighters themselves use the selected colour set (SG.palFor).
   const PAL = [
     { body: '#ea3f3a', shade: '#b4232a', light: '#ff9a87', ink: '#3a0b10', crest: '#ffb43c', crestTip: '#fff1a8', belly: '#ffd2c6', name: 'Ember' },
     { body: '#2f86ea', shade: '#1b56b0', light: '#9fd0ff', ink: '#0a1d3d', crest: '#7fe7ff', crestTip: '#e8fdff', belly: '#cfe7ff', name: 'Tide' },
   ];
   SG.PALETTE = PAL;
+  const palOf = (i) => (SG.palFor ? SG.palFor(i) : PAL[i]);
+  SG.ITEM_COLORS = { speed: '#ffb21e', shield: '#5ff0ff', jump: '#7cff6b' };
 
   // ============================================================== particles
   const MAX_PARTS = 420;
@@ -19,6 +22,7 @@
     flash: 0,
     flashColor: '#fff',
     ghosts: [],
+    reduced: false, // "Visual Effects: Reduced" → about half the particles, no full-screen flashes
     rng: SG.makeRng(12345),
     clear() {
       this.parts.length = 0;
@@ -27,8 +31,14 @@
       this.flash = 0;
     },
     add(p) {
+      if (this.reduced && p.k !== 'text' && this.rng() < 0.5) return;
       if (this.parts.length >= MAX_PARTS) this.parts.shift();
       this.parts.push(p);
+    },
+    doFlash(amount, color) {
+      if (this.reduced) return;
+      this.flash = Math.max(this.flash, amount);
+      this.flashColor = color || '#fff';
     },
     r(a, b) { return a + (b - a) * this.rng(); },
     dust(x, y, n, spread, color) {
@@ -46,11 +56,13 @@
         this.add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, g: 0.12, life: this.r(18, 32), max: 32, size: this.r(2, 4), color });
       }
     },
-    stars(x, y, n) {
+    stars(x, y, n, kind) {
+      // kind: 'star' (default stomp), 'heart', 'bolt'
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + this.r(-1.3, 1.3);
         const s = this.r(2.5, 5);
-        this.add({ k: 'star', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.15, life: this.r(28, 40), max: 40, size: this.r(5, 8), rot: this.r(0, 6), vr: this.r(-0.3, 0.3), color: '#ffe066' });
+        const col = kind === 'heart' ? (i % 2 ? '#ff6b9a' : '#ffb0cc') : kind === 'bolt' ? (i % 2 ? '#fff36b' : '#8ff6ff') : '#ffe066';
+        this.add({ k: kind || 'star', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.15, life: this.r(28, 40), max: 40, size: this.r(5, 8), rot: this.r(-0.5, 0.5), vr: this.r(-0.2, 0.2), color: col });
       }
     },
     ring(x, y, color, size, life) {
@@ -65,8 +77,19 @@
         this.add({ k: 'conf', x: this.r(x0, x1), y: y + this.r(-60, 0), vx: this.r(-1.5, 1.5), vy: this.r(-1, 2), g: 0.05, drag: 0.98, life: this.r(120, 200), max: 200, size: this.r(4, 8), rot: this.r(0, 6), vr: this.r(-0.25, 0.25), color: cols[i % cols.length] });
       }
     },
-    trail(x, y, index) {
-      this.add({ k: 'trail', x, y, vx: 0, vy: 0, g: 0, life: 10, max: 10, size: 1, color: PAL[index].light, who: index });
+    popConfetti(x, y, n) {
+      const cols = ['#ff5a5a', '#ffd23f', '#3fd5ff', '#7cff6b', '#ff7ae6'];
+      for (let i = 0; i < n; i++) {
+        const a = this.r(-Math.PI, 0);
+        const s = this.r(2, 5.5);
+        this.add({ k: 'conf', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.12, drag: 0.97, life: this.r(40, 70), max: 70, size: this.r(4, 7), rot: this.r(0, 6), vr: this.r(-0.3, 0.3), color: cols[i % cols.length] });
+      }
+    },
+    trail(x, y, index, color) {
+      this.add({ k: 'trail', x, y, vx: 0, vy: 0, g: 0, life: 10, max: 10, size: 1, color: color || palOf(index).light, who: index });
+    },
+    streak(x, y, dir, color) {
+      this.add({ k: 'streak', x, y, vx: dir * this.r(3, 5), vy: 0, g: 0, life: 16, max: 16, size: this.r(10, 22), color: color || 'rgba(255,255,255,0.8)' });
     },
     ghost(x, y, index, facing) {
       this.ghosts.push({ x, y, index, facing, t: 0 });
@@ -105,15 +128,31 @@
             starPath(ctx, p.x, p.y, p.size, p.rot);
             ctx.fill();
             break;
+          case 'heart':
+            heartPath(ctx, p.x, p.y, p.size, p.rot);
+            ctx.fill();
+            break;
+          case 'bolt':
+            boltPath(ctx, p.x, p.y, p.size * 1.3, p.rot);
+            ctx.fill();
+            break;
           case 'ring':
             ctx.lineWidth = 3 * a + 0.5;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size * (1 - a) + 6, 0, Math.PI * 2);
             ctx.stroke();
             break;
+          case 'streak':
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - Math.sign(p.vx) * p.size, p.y);
+            ctx.stroke();
+            break;
           case 'text':
             ctx.font = `900 ${p.size}px "Trebuchet MS", "Segoe UI", sans-serif`;
             ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
             ctx.lineWidth = 4;
             ctx.strokeStyle = 'rgba(0,0,0,0.7)';
             ctx.strokeText(p.str, p.x, p.y);
@@ -151,6 +190,29 @@
   }
   SG.starPath = starPath;
 
+  function heartPath(ctx, x, y, r, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot || 0);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.9);
+    ctx.bezierCurveTo(-r * 1.4, -r * 0.1, -r * 0.6, -r * 1.2, 0, -r * 0.45);
+    ctx.bezierCurveTo(r * 0.6, -r * 1.2, r * 1.4, -r * 0.1, 0, r * 0.9);
+    ctx.closePath();
+    ctx.restore();
+  }
+  SG.heartPath = heartPath;
+
+  function boltPath(ctx, x, y, r, rot) {
+    const pts = [[-0.2, -1], [0.45, -1], [0.1, -0.15], [0.5, -0.15], [-0.35, 1], [-0.05, 0.15], [-0.45, 0.15]];
+    const c = Math.cos(rot || 0);
+    const s = Math.sin(rot || 0);
+    ctx.beginPath();
+    for (const [px, py] of pts) ctx.lineTo(x + (px * c - py * s) * r, y + (px * s + py * c) * r);
+    ctx.closePath();
+  }
+  SG.boltPath = boltPath;
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -161,6 +223,53 @@
     ctx.closePath();
   }
   SG.roundRect = roundRect;
+
+  // ============================================================== item icons (HUD + world)
+  // kind: 'speed' (lightning boot), 'shield' (bubble), 'jump' (spring)
+  SG.drawItemIcon = function (ctx, kind, x, y, r) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (kind === 'speed') {
+      ctx.fillStyle = '#fff6c8';
+      boltPath(ctx, 0, 0, r * 0.85, 0.25);
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.strokeStyle = '#7a3c00';
+      ctx.stroke();
+    } else if (kind === 'shield') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.quadraticCurveTo(r * 0.8, -r * 0.7, r * 0.7, -r * 0.1);
+      ctx.quadraticCurveTo(r * 0.55, r * 0.6, 0, r * 0.9);
+      ctx.quadraticCurveTo(-r * 0.55, r * 0.6, -r * 0.7, -r * 0.1);
+      ctx.quadraticCurveTo(-r * 0.8, -r * 0.7, 0, -r * 0.85);
+      ctx.fillStyle = '#e8feff';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.strokeStyle = '#0b4a5a';
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#eaffea';
+      ctx.lineWidth = Math.max(2, r * 0.18);
+      ctx.beginPath();
+      for (let i = 0; i <= 3; i++) {
+        const yy = r * 0.6 - i * r * 0.4;
+        ctx.moveTo(-r * 0.55, yy);
+        ctx.lineTo(r * 0.55, yy - r * 0.2);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#eaffea';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.95);
+      ctx.lineTo(r * 0.45, -r * 0.45);
+      ctx.lineTo(-r * 0.45, -r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
 
   // ============================================================== per-player animation state
   SG.createVis = function (index) {
@@ -174,20 +283,26 @@
     let target = 1;
     if (air) target = p.vy < 0 ? 1 + Math.min(-p.vy, 12) / 70 : 1 + Math.min(p.vy, 14) / 90;
     else if (p.vx === 0 && !v.result) target = 1 + Math.sin(v.t * 0.08) * 0.02; // idle breathing
+    if (p.dash > 0) target = 0.82; // dash: stretched forward
     v.vsy += (target - v.sy) * 0.28;
     v.vsy *= 0.72;
     v.sy += v.vsy;
     v.sy = SG.clamp(v.sy, 0.55, 1.35);
-    if (!air && p.vx !== 0) v.walk += 0.32;
+    if (!air && p.vx !== 0) v.walk += Math.abs(p.vx) > 4.5 ? 0.42 : 0.32;
     else v.walk *= 0.8;
-    v.lean += ((p.vx / 4) * 0.09 - v.lean) * 0.25;
+    v.lean += ((SG.clamp(p.vx, -6, 6) / 4) * 0.09 - v.lean) * 0.25;
     v.eyeY += ((air ? (p.vy < 0 ? -1.5 : 1.5) : 0) - v.eyeY) * 0.3;
     if (v.happy > 0) v.happy--;
     if (v.hurt > 0) v.hurt--;
     if (v.spawn > 0) v.spawn--;
     if (--v.blinkT <= 0) { v.blink = 7; v.blinkT = 150 + ((v.t * 37) % 120); }
     if (v.blink > 0) v.blink--;
-    if (air && p.vy > 7 && v.t % 2 === 0) FX.trail(p.x, p.y, p.index);
+    if (v.fx !== false) {
+      if (air && p.vy > 7 && v.t % 2 === 0) FX.trail(p.x, p.y, p.index);
+      if (p.dash > 0) FX.trail(p.x, p.y, p.index, '#ffffff');
+      else if (p.effect === 'speed' && p.vx !== 0 && v.t % 3 === 0) FX.trail(p.x, p.y, p.index, SG.ITEM_COLORS.speed);
+      if (p.effect === 'jump' && air && p.vy < 0 && v.t % 3 === 0) FX.dust(p.x + p.w / 2, p.y + p.h, 1, 6, SG.ITEM_COLORS.jump);
+    }
     if (phase === 'countdown') v.result = null;
   };
 
@@ -209,32 +324,78 @@
       case 'respawn':
         v.spawn = 20; v.hurt = 0; v.sy = 1; v.vsy = 0;
         break;
+      case 'hurt':
+        v.hurt = 30;
+        break;
       default:
         break;
     }
   };
 
+  // One cartoon arm from the shoulder: a = angle from straight down (outward positive), optional elbow bend.
+  function arm(ctx, pal, side, a, bend, len) {
+    const L = len || 11;
+    const sx = side * 14;
+    const sy = -22;
+    const ex = sx + Math.sin(a) * side * L * (bend ? 0.6 : 1);
+    const ey = sy + Math.cos(a) * L * (bend ? 0.6 : 1);
+    let hx = ex;
+    let hy = ey;
+    if (bend) {
+      hx = ex + Math.sin(a + bend) * side * L * 0.6;
+      hy = ey + Math.cos(a + bend) * L * 0.6;
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    if (bend) ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.strokeStyle = pal.body;
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+    ctx.fillStyle = pal.belly;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = pal.ink;
+    ctx.stroke();
+  }
+
   // ============================================================== drawing
   // (x, y) = hitbox top-left in world coordinates. Drawn anchored at feet centre.
+  // opts: { alpha, outline (high-contrast mode), pose (victory pose id) }
   SG.drawFighter = function (ctx, p, v, x, y, opts) {
-    const pal = PAL[p.index];
+    const pal = palOf(p.index);
+    const o = opts || {};
     const cx = x + p.w / 2;
     const by = y + p.h;
     let sy = v.sy;
     let hop = 0;
+    let spin = 0;
     let mood = 'normal';
-    if (v.result === 'win') { hop = -Math.abs(Math.sin(v.t * 0.16)) * 12; mood = 'happy'; }
+    const pose = v.result === 'win' ? o.pose || v.pose || 'cheer' : null;
+    if (pose === 'cheer') { hop = -Math.abs(Math.sin(v.t * 0.16)) * 12; mood = 'happy'; }
+    else if (pose === 'spin') { spin = v.t * 0.22; hop = -6 - Math.abs(Math.sin(v.t * 0.11)) * 4; mood = 'happy'; }
+    else if (pose === 'flex') { sy = 1 + Math.sin(v.t * 0.2) * 0.03; mood = 'happy'; }
     else if (v.result === 'lose') { sy = 0.88; mood = 'sad'; }
     if (v.happy > 0) mood = 'happy';
     if (!p.onGround && p.vy > 8) mood = mood === 'happy' ? mood : 'fierce';
+    if (p.stun > 0) mood = 'dizzy';
     const sx = 1 + (1 - sy) * 0.9;
     let alpha = 1;
     if (p.invuln > 0) alpha = Math.floor(p.invuln / 5) % 2 === 0 ? 0.35 : 1; // Day 1 blink rhythm, readable
     let pop = 1;
     if (v.spawn > 0) pop = 1 - Math.pow(v.spawn / 20, 2) * 0.6;
+    const f = p.facing || 1;
+    const air = !p.onGround;
 
     ctx.save();
-    ctx.globalAlpha = alpha * (opts && opts.alpha !== undefined ? opts.alpha : 1);
+    ctx.globalAlpha = alpha * (o.alpha !== undefined ? o.alpha : 1);
     // ground shadow
     if (p.onGround) {
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -243,13 +404,28 @@
       ctx.fill();
     }
     ctx.translate(cx, by + hop);
-    ctx.rotate(v.lean);
+    ctx.rotate(v.lean + (p.dash > 0 ? f * 0.18 : 0));
     ctx.scale(sx * pop, sy * pop);
-    const f = p.facing || 1;
+    if (spin) {
+      ctx.translate(0, -22);
+      ctx.rotate(spin);
+      ctx.translate(0, 22);
+    }
+
+    // jump boost: glowing spring under the feet
+    if (p.effect === 'jump') {
+      ctx.strokeStyle = SG.ITEM_COLORS.jump;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        ctx.moveTo(-8, 1 + i * 3);
+        ctx.lineTo(8, i * 3 - 0.5);
+      }
+      ctx.stroke();
+    }
 
     // feet
     const step = Math.sin(v.walk);
-    const air = !p.onGround;
     ctx.fillStyle = pal.ink;
     for (const side of [-1, 1]) {
       const ph = side * step;
@@ -258,6 +434,17 @@
       ctx.beginPath();
       ctx.ellipse(fx + f * 2, fy, 7, 4, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // high-contrast outline (accessibility): P1 solid white, P2 dashed yellow
+    if (o.outline) {
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = p.index === 0 ? '#ffffff' : '#ffe14a';
+      if (p.index === 1) ctx.setLineDash([6, 4]);
+      roundRect(ctx, -19, -44, 38, 43, 17);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // crest (silhouette identifier) — Ember: flame tuft · Tide: wave curl
@@ -301,9 +488,24 @@
       ctx.fill();
     }
 
+    // arms (pose by state)
+    let armA = 0.3 + Math.sin(v.t * 0.08) * 0.05;
+    let armB = null; // per-side override
+    let bend = 0;
+    if (pose === 'cheer') armA = Math.PI - 0.45 + Math.sin(v.t * 0.3) * 0.3;
+    else if (pose === 'spin') armA = Math.PI / 2;
+    else if (pose === 'flex') { armA = Math.PI / 2 + 0.1; bend = 1.5 + Math.sin(v.t * 0.2) * 0.15; }
+    else if (v.result === 'lose') armA = 0.08;
+    else if (p.stun > 0) armA = 1.6 + Math.sin(v.t * 0.9) * 0.9;
+    else if (p.dash > 0) armA = 2.1;
+    else if (air) armA = p.vy < 0 ? 2.5 : 1.5 + Math.sin(v.t * 0.5) * 0.25;
+    else if (p.vx !== 0) armB = (side) => 0.35 + side * f * Math.sin(v.walk) * 0.7;
+    const armAt = (side) => (armB ? armB(side) : armA);
+
     // body
     const top = -42;
     const bottom = -3;
+    arm(ctx, pal, -f, armAt(-f), bend); // far arm behind the body
     ctx.fillStyle = pal.body;
     roundRect(ctx, -17, top, 34, bottom - top, 15);
     ctx.fill();
@@ -365,6 +567,17 @@
       ctx.beginPath();
       ctx.arc(ex, ey + 6, 4, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
+    } else if (mood === 'dizzy') {
+      ctx.lineWidth = 2.2;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(ex + s * 6 - 3, ey - 3); ctx.lineTo(ex + s * 6 + 3, ey + 3);
+        ctx.moveTo(ex + s * 6 + 3, ey - 3); ctx.lineTo(ex + s * 6 - 3, ey + 3);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(ex, ey + 8, 3, 2.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (v.blink > 0 && mood !== 'fierce') {
       ctx.lineWidth = 2.4;
       for (const s of [-1, 1]) {
@@ -417,12 +630,48 @@
         ctx.stroke();
       }
     }
+    arm(ctx, pal, f, armAt(f), bend); // near arm in front
+
+    // shield bubble (blinks during its last 1.5 s)
+    if (p.effect === 'shield' && !(p.effectT < 90 && Math.floor(p.effectT / 6) % 2 === 0)) {
+      const pulse = 1 + Math.sin(v.t * 0.15) * 0.04;
+      const g = ctx.createRadialGradient(0, -24, 8, 0, -24, 33 * pulse);
+      g.addColorStop(0, 'rgba(95,240,255,0)');
+      g.addColorStop(0.75, 'rgba(95,240,255,0.18)');
+      g.addColorStop(1, 'rgba(200,255,255,0.55)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -24, 33 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(220,255,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     ctx.restore();
+
+    // stunned: sparks circling the head (screen-upright)
+    if (p.stun > 0) {
+      ctx.save();
+      ctx.fillStyle = '#fff36b';
+      for (let i = 0; i < 3; i++) {
+        const a = v.t * 0.35 + (i * Math.PI * 2) / 3;
+        starPath(ctx, cx + Math.cos(a) * 16, by - 62 + Math.sin(a) * 4, 4, a);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // high-contrast marker above the head (works even with player tags off)
+    if (o.outline) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      SG.drawEmblem(ctx, p.index, cx, by + hop - 74, 6);
+      ctx.restore();
+    }
   };
 
   // Squashed "pancake" left behind where a fighter was stomped (then poofs).
   function drawGhost(ctx, g) {
-    const pal = PAL[g.index];
+    const pal = palOf(g.index);
     const k = g.t / 34;
     ctx.save();
     ctx.globalAlpha = 1 - k;
@@ -450,7 +699,7 @@
 
   // Small emblem used in HUD/labels.
   SG.drawEmblem = function (ctx, index, x, y, r) {
-    const pal = PAL[index];
+    const pal = palOf(index);
     ctx.fillStyle = pal.body;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;

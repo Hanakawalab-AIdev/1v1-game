@@ -55,6 +55,7 @@
   function menuTickVis(time) {
     for (let i = 0; i < 2; i++) {
       const fake = { index: i, onGround: true, vx: 0, vy: 0, x: 0, y: 0 };
+      UI.menuVis[i].fx = false; // no particles from menu previews
       SG.tickVis(UI.menuVis[i], fake, 'menu');
     }
   }
@@ -65,7 +66,7 @@
     const ctx = UI.ctx;
     const n = items.length;
     const w = opt.w || 460;
-    const x = VW / 2 - w / 2;
+    const x = (opt.cx || VW / 2) - w / 2;
     const top = opt.top || 112;
     const avail = (opt.bottom || VH - 34) - top;
     const gap = Math.min(opt.gap || 36, avail / n);
@@ -94,7 +95,7 @@
       }
       const label = it.label();
       const hasValue = it.value || it.slider;
-      SG.text(ctx, label, hasValue ? x + 44 : VW / 2, y, { size, align: hasValue ? 'left' : 'center', color: active ? '#fff' : 'rgba(235,238,255,0.85)' });
+      SG.text(ctx, label, hasValue ? x + 44 : x + w / 2, y, { size, align: hasValue ? 'left' : 'center', color: active ? '#fff' : 'rgba(235,238,255,0.85)' });
       if (it.slider) {
         const v = it.slider();
         const bx = x + w - 200;
@@ -135,7 +136,7 @@
     ctx.fill();
     SG.text(ctx, t('subtitle'), VW / 2, 178, { size: 17, color: '#fff', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 4 });
     if (Math.floor(time / 30) % 2 === 0) SG.text(ctx, game.touchUI ? t('tapStart') : t('pressStart'), VW / 2, 250, { size: 22, weight: '900', color: '#ffd23f', stroke: '#1a1030', strokeWidth: 5 });
-    SG.text(ctx, 'v1.1', VW - 12, VH - 10, { size: 10, align: 'right', color: 'rgba(255,255,255,0.55)', weight: 'normal' });
+    SG.text(ctx, 'v1.2', VW - 12, VH - 10, { size: 10, align: 'right', color: 'rgba(255,255,255,0.55)', weight: 'normal' });
   }
 
   function drawMain(game, time) {
@@ -188,13 +189,14 @@
     const desc = def.desc[SG.lang] || def.desc.en;
     SG.text(ctx, name, VW / 2, by + bh + 24, { size: 24, weight: '900', color: '#fff', stroke: '#1a1030', strokeWidth: 5 });
     SG.text(ctx, desc, VW / 2, by + bh + 47, { size: 13, color: '#e6e9ff', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
-    // tags
-    let tx = VW / 2 - (def.tags.length - 1) * 75;
-    for (const tag of def.tags) {
+    // tags (event tags only matter with the Standard / Chaos rules)
+    const tags = def.tags.filter((tg) => !tg.startsWith('ev_') || game.settings.setup.rules !== 'classic');
+    let tx = VW / 2 - (tags.length - 1) * 75;
+    for (const tag of tags) {
       const label = t('tag_' + tag);
       ctx.font = `bold 10px ${SG.FONT}`;
       const w = ctx.measureText(label).width + 16;
-      ctx.fillStyle = tag === 'moving' ? '#8a3df0' : tag === 'wide' ? '#1d8a6a' : '#b0602a';
+      ctx.fillStyle = tag.startsWith('ev_') ? '#b8323a' : tag === 'moving' ? '#8a3df0' : tag === 'wide' ? '#1d8a6a' : '#b0602a';
       SG.roundRect(ctx, tx - w / 2, by - 2 + 10, w, 16, 8);
       ctx.fill();
       SG.text(ctx, label, tx, by + 16, { size: 10, color: '#fff' });
@@ -227,7 +229,7 @@
       ctx.fillRect(0, 0, VW, VH);
       panel(VW / 2 - 230, VH / 2 - 50, 460, 100);
       const pl = game.capture.player.toUpperCase();
-      const act = t(game.capture.action === 'left' ? 'moveLeft' : game.capture.action === 'right' ? 'moveRight' : 'jump');
+      const act = t(SG.actionKey(game.capture.action));
       SG.text(ctx, `${pl} — ${act}`, VW / 2, VH / 2 - 16, { size: 20, weight: '900', color: game.capture.player === 'p1' ? '#ff7a70' : '#6fb8ff' });
       SG.text(ctx, t('pressKey'), VW / 2, VH / 2 + 18, { size: 15, color: '#fff' });
     }
@@ -238,8 +240,8 @@
     const k = UI.game.settings.keys;
     const n = SG.keyName;
     return {
-      p1: t('p1Line', n(k.p1.left), n(k.p1.right), n(k.p1.jump)),
-      p2: t('p2Line', n(k.p2.left), n(k.p2.right), n(k.p2.jump)),
+      p1: t('p1Line', n(k.p1.left), n(k.p1.right), n(k.p1.jump), n(k.p1.dodge)),
+      p2: t('p2Line', n(k.p2.left), n(k.p2.right), n(k.p2.jump), n(k.p2.dodge)),
     };
   }
 
@@ -306,6 +308,20 @@
     hint(t('menuHint'));
   }
 
+  // One recap line (every highlight comes from recorded match data, see SG.matchHighlights).
+  function highlightText(h, names) {
+    const nm = (who) => (who >= 0 ? names[who] : t('both'));
+    switch (h.key) {
+      case 'hlComeback': return t('hlComeback', nm(h.who), h.n);
+      case 'hlClosest': return t('hlClosest', h.round, h.a, h.b);
+      case 'hlSurvival': return t('hlSurvival', nm(h.who), (h.ticks / C.TICK_RATE).toFixed(1));
+      case 'hlStreak': return t('hlStreak', nm(h.who), h.n);
+      case 'hlLead': return t('hlLead', h.n);
+      default: return t(h.key, h.a, h.b);
+    }
+  }
+  UI.highlightText = highlightText;
+
   function drawResults(game, time) {
     const ctx = UI.ctx;
     const s = game.session;
@@ -316,44 +332,46 @@
     ctx.fillRect(0, 0, VW, VH);
     const names = UI.names;
     ctx.save();
-    ctx.translate(VW / 2, 62);
+    ctx.translate(VW / 2, 48);
     const sc = 0.7 + 0.3 * k + Math.sin(time * 0.08) * 0.02;
     ctx.scale(sc, sc);
     const header = s.online ? (win === s.online.slot ? t('youWin') : t('youLose')) : t('wins', names[win]);
-    SG.text(ctx, header, 0, 0, { size: 52, weight: '900', color: win === 0 ? '#ff6a5f' : '#4fa6ff', stroke: '#fff', strokeWidth: 8 });
+    SG.text(ctx, header, 0, 0, { size: 48, weight: '900', color: win === 0 ? '#ff6a5f' : '#4fa6ff', stroke: '#fff', strokeWidth: 8 });
     ctx.restore();
-    // stats panel
-    const px = VW / 2 - 230;
-    panel(px, 100, 460, 136, 0.85);
+    // score + recap panel
+    panel(VW / 2 - 250, 80, 500, 176, 0.86);
     const [a, b] = w.players;
     const series = w.opts.bestOf > 1;
-    SG.drawEmblem(ctx, 0, VW / 2 - 140, 124, 8);
-    SG.drawEmblem(ctx, 1, VW / 2 + 140, 124, 8);
-    SG.text(ctx, names[0], VW / 2 - 140, 142, { size: 12, color: '#ffb0a8' });
-    SG.text(ctx, names[1], VW / 2 + 140, 142, { size: 12, color: '#a8d2ff' });
+    SG.drawEmblem(ctx, 0, VW / 2 - 160, 100, 8);
+    SG.drawEmblem(ctx, 1, VW / 2 + 160, 100, 8);
+    SG.text(ctx, names[0], VW / 2 - 160, 118, { size: 12, color: '#ffb0a8' });
+    SG.text(ctx, names[1], VW / 2 + 160, 118, { size: 12, color: '#a8d2ff' });
     const big = series ? `${w.roundWins[0]} - ${w.roundWins[1]}` : `${a.score} - ${b.score}`;
-    SG.text(ctx, series ? t('rounds') : t('finalScore'), VW / 2, 116, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
-    SG.text(ctx, big, VW / 2, 140, { size: 32, weight: '900', color: '#fff' });
-    const rows = [
-      [t('stomps'), w.stats.stomps[0], w.stats.stomps[1]],
-      [t('bestStreak'), w.stats.longestStreak[0], w.stats.longestStreak[1]],
-      [t('matchTime'), SG.fmtElapsed(w.totalTicks), null],
-    ];
-    rows.forEach((r, i) => {
-      const y = 172 + i * 20;
-      SG.text(ctx, r[0], VW / 2, y, { size: 12, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
-      if (r[2] === null) SG.text(ctx, String(r[1]), VW / 2 + 140, y, { size: 13, color: '#fff' });
-      else {
-        SG.text(ctx, String(r[1]), VW / 2 - 140, y, { size: 13, color: '#fff' });
-        SG.text(ctx, String(r[2]), VW / 2 + 140, y, { size: 13, color: '#fff' });
-      }
+    SG.text(ctx, series ? t('rounds') : t('finalScore'), VW / 2, 94, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    SG.text(ctx, big, VW / 2, 116, { size: 30, weight: '900', color: '#fff' });
+    SG.text(ctx, t('recapLine', w.stats.stomps[0], w.stats.stomps[1], SG.fmtElapsed(w.totalTicks)), VW / 2, 140, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    // highlights
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(VW / 2 - 220, 152, 440, 1);
+    const hl = SG.matchHighlights(w).slice(0, 4);
+    if (!hl.length) SG.text(ctx, t('hlNone'), VW / 2, 180, { size: 13, color: 'rgba(255,255,255,0.6)', weight: 'normal' });
+    hl.forEach((h, i) => {
+      const y = 168 + i * 22;
+      const str = highlightText(h, names);
+      ctx.font = `bold 13px ${SG.FONT}`;
+      const tw = ctx.measureText(str).width;
+      ctx.fillStyle = '#ffd23f';
+      SG.starPath(ctx, VW / 2 - tw / 2 - 12, y, 5, 0);
+      ctx.fill();
+      SG.text(ctx, str, VW / 2, y, { size: 13, color: '#fff' });
     });
-    // big winner (cheering) and loser (slumped) on either side
+    // big winner (victory pose) and loser (slumped) on either side
     for (let i = 0; i < 2; i++) {
       const v = UI.resultVis[i];
       v.result = i === win ? 'win' : 'lose';
+      v.pose = SG.selFor(i, 'pose');
       v.t = time;
-      const fx = i === 0 ? 92 : VW - 92;
+      const fx = i === 0 ? 84 : VW - 84;
       const p = { index: i, x: 0, y: 0, w: 30, h: 40, vx: 0, vy: 0, onGround: true, facing: i === 0 ? 1 : -1, invuln: 0 };
       ctx.save();
       ctx.translate(fx, 300);
@@ -363,13 +381,65 @@
       ctx.restore();
       if (i === win) {
         ctx.fillStyle = '#ffd23f';
-        SG.starPath(ctx, fx, 300 - 150 + Math.sin(time * 0.1) * 4, 14, time * 0.03);
+        SG.starPath(ctx, fx, 300 - 160 + Math.sin(time * 0.1) * 4, 14, time * 0.03);
         ctx.fill();
       }
     }
-    if (game.screenTicks > 25) list(game, game.menuItems(), { top: 262, gap: 34, w: 300, bottom: VH - 30 });
+    if (game.screenTicks > 25) list(game, game.menuItems(), { top: 270, gap: 25, w: 320, bottom: VH - 28 });
     else UI.rects = [];
     hint(t('menuHint'));
+  }
+
+  // ---------------------------------------------------------------- customize (cosmetic unlocks)
+  UI.custVis = [SG.createVis(0), SG.createVis(1)];
+  function drawCustomize(game, time) {
+    const ctx = UI.ctx;
+    backdrop(game, time);
+    title(t('customize'), 38, 30);
+    const items = game.menuItems();
+    list(game, items, { top: 78, gap: 30, w: 430, cx: 250, bottom: 300 });
+    const cur = items[game.cursor.customize || 0];
+    // preview: both fighters with their chosen colours; the focused row is demonstrated
+    panel(480, 64, 290, 236, 0.8);
+    for (let i = 0; i < 2; i++) {
+      const v = UI.custVis[i];
+      v.t = time;
+      v.pose = SG.selFor(i, 'pose');
+      v.result = cur && cur.player === i && cur.cat === 'pose' ? 'win' : null;
+      const fx = 560 + i * 130;
+      const p = { index: i, x: 0, y: 0, w: 30, h: 40, vx: 0, vy: 0, onGround: true, facing: i === 0 ? 1 : -1, invuln: 0 };
+      ctx.save();
+      ctx.translate(fx, 250);
+      ctx.scale(2, 2);
+      SG.drawFighter(ctx, p, v, -15, -40);
+      ctx.restore();
+      SG.text(ctx, 'P' + (i + 1), fx, 274, { size: 13, weight: '900', color: i === 0 ? '#ff9a90' : '#8cc8ff' });
+      if (cur && cur.player === i && cur.cat === 'fx') {
+        // a ring of the selected stomp effect above the fighter
+        const style = SG.selFor(i, 'fx');
+        for (let k = 0; k < 5; k++) {
+          const a = time * 0.04 + (k * Math.PI * 2) / 5;
+          const px = fx + Math.cos(a) * 34;
+          const py = 128 + Math.sin(a) * 14;
+          if (style === 'hearts') { ctx.fillStyle = '#ff6b9a'; SG.heartPath(ctx, px, py, 7, 0); ctx.fill(); }
+          else if (style === 'bolts') { ctx.fillStyle = '#fff36b'; SG.boltPath(ctx, px, py, 9, 0.2); ctx.fill(); }
+          else if (style === 'confetti') { ctx.fillStyle = ['#ff5a5a', '#ffd23f', '#3fd5ff', '#7cff6b', '#ff7ae6'][k]; ctx.save(); ctx.translate(px, py); ctx.rotate(a * 3); ctx.fillRect(-5, -2.5, 10, 5); ctx.restore(); }
+          else { ctx.fillStyle = '#ffe066'; SG.starPath(ctx, px, py, 7, a); ctx.fill(); }
+        }
+      }
+    }
+    // what is still locked, with progress
+    const pr = game.profile;
+    const lines = [];
+    for (const key in SG.UNLOCK_RULES) {
+      if (SG.isUnlocked(pr, key)) continue;
+      const rewards = SG.unlockRewards(key).map((o) => o.name[SG.lang] || o.name.en).join(' / ');
+      const pg = SG.unlockProgress(pr, key);
+      lines.push(t('lockedLine', rewards, t('ul_' + key), pg.have, pg.need));
+    }
+    SG.text(ctx, lines.length ? t('lockedTitle') : t('allUnlocked'), VW / 2, 318, { size: 12, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+    lines.slice(0, 2).forEach((l, i) => SG.text(ctx, l, VW / 2, 338 + i * 18, { size: 12, color: '#eef0ff', weight: 'normal', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 }));
+    hint(t('customizeHint'));
   }
 
   // ---------------------------------------------------------------- online screens
@@ -485,6 +555,13 @@
       if (b.icon === 'left') { ctx.moveTo(b.x - s, b.y); ctx.lineTo(b.x + s * 0.7, b.y - s); ctx.lineTo(b.x + s * 0.7, b.y + s); }
       else if (b.icon === 'right') { ctx.moveTo(b.x + s, b.y); ctx.lineTo(b.x - s * 0.7, b.y - s); ctx.lineTo(b.x - s * 0.7, b.y + s); }
       else if (b.icon === 'jump') { ctx.moveTo(b.x, b.y - s); ctx.lineTo(b.x + s, b.y + s * 0.7); ctx.lineTo(b.x - s, b.y + s * 0.7); }
+      else if (b.icon === 'dodge') {
+        // ≫ dash chevrons
+        for (const ox of [-s * 0.55, s * 0.35]) {
+          ctx.moveTo(b.x + ox - s * 0.35, b.y - s * 0.75); ctx.lineTo(b.x + ox + s * 0.45, b.y); ctx.lineTo(b.x + ox - s * 0.35, b.y + s * 0.75);
+          ctx.lineTo(b.x + ox - s * 0.05, b.y); ctx.closePath();
+        }
+      }
       else { ctx.rect(b.x - s * 0.6, b.y - s * 0.7, s * 0.4, s * 1.4); ctx.rect(b.x + s * 0.2, b.y - s * 0.7, s * 0.4, s * 1.4); }
       ctx.closePath();
       ctx.fill();
@@ -504,6 +581,7 @@
       case 'controls': if (inMatch) dim(ctx); drawControls(game, time, inMatch); break;
       case 'howto': drawHowTo(game, time); break;
       case 'credits': drawCredits(game, time); break;
+      case 'customize': drawCustomize(game, time); break;
       case 'online': drawOnline(game, time); break;
       case 'join': drawJoin(game, time); break;
       case 'lobby': drawLobby(game, time); break;

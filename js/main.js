@@ -8,6 +8,7 @@
   const VW = C.VIEW_W;
   const VH = C.VIEW_H;
   const STORAGE_KEY = 'stompduel.settings.v1';
+  const PROFILE_KEY = 'stompduel.profile.v1';
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -44,17 +45,17 @@
   }
 
   // ---------------------------------------------------------------- storage
-  function load() {
+  function load(key) {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(key || STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
     }
   }
-  function save(s) {
+  function save(s, key) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      window.localStorage.setItem(key || STORAGE_KEY, JSON.stringify(s));
     } catch (e) {
       /* private mode / blocked storage: settings just won't persist */
     }
@@ -74,6 +75,7 @@
   function onMatchStart(session) {
     SG.FX.clear();
     pres.vis = [SG.createVis(0), SG.createVis(1)];
+    for (let i = 0; i < 2; i++) pres.vis[i].pose = SG.selFor(i, 'pose');
     pres.hud = SG.createHud();
     pres.cam = SG.createCamera(session.world.stage);
     SG.snapCamera(pres.cam, session.world.players);
@@ -104,19 +106,91 @@
           SG.visEvent(pres.vis[ev.top], { type: 'stompTop' }, top);
           SG.visEvent(pres.vis[ev.bottom], { type: 'respawn' }, victim);
           FX.ghost(ev.x, ev.y, ev.bottom, ev.facing);
-          FX.stars(ev.x, ev.y, 6);
-          FX.burst(ev.x, ev.y, SG.PALETTE[ev.top].light, 14, 5);
+          // the stomper's chosen stomp effect (cosmetic unlock)
+          const style = SG.selFor(ev.top, 'fx');
+          if (style === 'confetti') FX.popConfetti(ev.x, ev.y, 18);
+          else FX.stars(ev.x, ev.y, 6, style === 'hearts' ? 'heart' : style === 'bolts' ? 'bolt' : 'star');
+          FX.burst(ev.x, ev.y, SG.palFor(ev.top).light, 14, 5);
           FX.ring(ev.x, ev.y, '#fff', 46, 18);
           FX.text(top.x + top.w / 2, top.y - 34, '+1', ev.top === 0 ? '#ff8a80' : '#82c4ff', 24);
-          FX.ring(victim.x + victim.w / 2, victim.y + victim.h / 2, SG.PALETTE[ev.bottom].light, 34, 22);
-          FX.dust(victim.x + victim.w / 2, victim.y + victim.h, 6, 12, SG.PALETTE[ev.bottom].light);
+          FX.ring(victim.x + victim.w / 2, victim.y + victim.h / 2, SG.palFor(ev.bottom).light, 34, 22);
+          FX.dust(victim.x + victim.w / 2, victim.y + victim.h, 6, 12, SG.palFor(ev.bottom).light);
           if (shakeOn) FX.shake = Math.max(FX.shake, 7);
-          FX.flash = 0.5;
-          FX.flashColor = '#ffffff';
+          FX.doFlash(0.5, '#ffffff');
+          calloutRow[0] = calloutRow[1] = 0;
+          break;
+        }
+        case 'callout': {
+          const p = w.players[ev.who];
+          const n = calloutRow[ev.who]++;
+          FX.text(p.x + p.w / 2, p.y - 58 - n * 20, SG.t('call_' + ev.key), '#ffd23f', 17);
+          break;
+        }
+        case 'dash': {
+          const p = w.players[ev.who];
+          FX.sideDust(p.x + p.w / 2, p.y + p.h - 4, ev.dir);
+          FX.ring(p.x + p.w / 2, p.y + p.h / 2, 'rgba(255,255,255,0.7)', 22, 10);
+          break;
+        }
+        case 'evade': {
+          FX.text(ev.x, ev.y - 30, SG.t('call_dodge'), '#8ff6ff', 17);
+          FX.ring(ev.x, ev.y + 20, '#8ff6ff', 30, 14);
+          break;
+        }
+        case 'shieldBreak':
+          FX.burst(ev.x, ev.y + 10, SG.ITEM_COLORS.shield, 18, 5);
+          FX.ring(ev.x, ev.y + 16, '#dfffff', 50, 20);
+          FX.text(ev.x, ev.y - 30, SG.t('call_shield'), '#8ff6ff', 17);
+          if (shakeOn) FX.shake = Math.max(FX.shake, 4);
+          break;
+        case 'itemLive':
+          FX.ring(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 34, 18);
+          break;
+        case 'pickup': {
+          const p = w.players[ev.who];
+          FX.burst(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 14, 4);
+          FX.ring(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 40, 18);
+          FX.text(p.x + p.w / 2, p.y - 34, SG.t('item_' + ev.kind), SG.ITEM_COLORS[ev.kind], 16);
+          break;
+        }
+        case 'itemContested':
+          FX.burst(ev.x, ev.y, '#ffffff', 12, 4);
+          FX.text(ev.x, ev.y - 20, SG.t('call_tie'), '#ffffff', 15);
+          break;
+        case 'itemExpire':
+          FX.dust(ev.x, ev.y, 6, 8, 'rgba(255,255,255,0.6)');
+          break;
+        case 'eventStart':
+          if (ev.kind === 'zap') {
+            FX.doFlash(0.45, '#e8f4ff');
+            for (const i of ev.platforms) {
+              const pl = w.stage.platforms[i];
+              FX.burst(pl.x + pl.w / 2, pl.y, '#fff36b', 16, 5);
+            }
+            if (shakeOn) FX.shake = Math.max(FX.shake, 5);
+          } else if (ev.kind === 'drop') {
+            for (const i of ev.platforms) {
+              const pl = w.stage.platforms[i];
+              FX.dust(pl.x + pl.w / 2, pl.y + 6, 10, pl.w / 2, w.stage.def.theme === 'docks' ? 'rgba(255,240,220,0.8)' : 'rgba(190,170,230,0.85)');
+            }
+            if (shakeOn && w.stage.def.theme === 'cavern') FX.shake = Math.max(FX.shake, 6);
+          } else if (ev.kind === 'bass') {
+            if (shakeOn) FX.shake = Math.max(FX.shake, 6);
+            FX.doFlash(0.25, '#ff5cf2');
+          }
+          break;
+        case 'zap': {
+          FX.burst(ev.x, ev.y, '#fff36b', 12, 4);
+          SG.visEvent(pres.vis[ev.who], { type: 'hurt' }, w.players[ev.who]);
+          break;
+        }
+        case 'launched': {
+          const p = w.players[ev.who];
+          FX.dust(p.x + p.w / 2, p.y + p.h, 6, 12, 'rgba(255,92,242,0.8)');
           break;
         }
         case 'go':
-          FX.flash = 0.25;
+          FX.doFlash(0.25, '#ffffff');
           break;
         case 'roundStart':
           for (const p of w.players) { p.px = p.x; p.py = p.y; }
@@ -124,8 +198,7 @@
           SG.snapCamera(pres.cam, w.players);
           break;
         case 'suddenDeath':
-          FX.flash = 0.6;
-          FX.flashColor = '#ff3030';
+          FX.doFlash(0.6, '#ff3030');
           if (shakeOn) FX.shake = Math.max(FX.shake, 5);
           break;
         case 'roundEnd': {
@@ -147,9 +220,20 @@
     pres.touching = touching;
   }
 
+  const calloutRow = [0, 0]; // stack several call-outs from one stomp
+
   function onTick(session) {
     const w = session.world;
     for (let i = 0; i < 2; i++) SG.tickVis(pres.vis[i], w.players[i], w.phase);
+    // wind: streaks blowing across the visible area (warning: a few, gust: many)
+    const evv = SG.eventView(w);
+    if (evv && evv.kind === 'wind' && w.phase === 'playing') {
+      const many = evv.phase === 'active';
+      if (game.uiTicks % (many ? 1 : 5) === 0) {
+        const cam = pres.cam;
+        SG.FX.streak(cam.x + SG.FX.r(0, VW / cam.zoom), cam.top + SG.FX.r(20, VH / cam.zoom - 20), evv.dir * (many ? 2.2 : 1), many ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.4)');
+      }
+    }
     SG.FX.tick();
     SG.hudTick(pres.hud);
   }
@@ -240,13 +324,16 @@
     applyAudio: (s) => SG.Audio.apply(s),
     applyDisplay: (s) => {
       scaleSetting = s.scale;
+      SG.FX.reduced = s.fx === 'reduced';
       document.documentElement.lang = s.lang;
       fitCanvas();
     },
     toggleFullscreen,
     isFullscreen: () => !!document.fullscreenElement,
-    load,
-    save,
+    load: () => load(),
+    save: (s) => save(s),
+    loadProfile: () => load(PROFILE_KEY),
+    saveProfile: (p) => save(p, PROFILE_KEY),
     seed: () => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
     onMatchStart,
     onWorldEvents,
@@ -290,7 +377,8 @@
     const top = game.top();
     const r = hit(pt);
     if (top === 'title' || top === 'credits') return game.menuKey('Enter', false);
-    if (top === 'howto') return game.menuKey('ArrowRight', false);
+    // 'ok' turns the page, and on the last page returns to the menu (a touch screen has no Esc key)
+    if (top === 'howto') return game.menuKey('Enter', false);
     if (!r) return;
     if (r.action === 'prev') game.menuKey('ArrowLeft', false);
     else if (r.action === 'next') game.menuKey('ArrowRight', false);
@@ -355,7 +443,7 @@
   // ---------------------------------------------------------------- gamepads
   // First connected controller is P1, second is P2 (in 1P / online modes either controls you).
   // Buttons become virtual keys "Pad<slot><Button>" so menus, pause and play reuse the keyboard paths.
-  const PAD_BUTTONS = ['Left', 'Right', 'Up', 'Down', 'A', 'B', 'Start'];
+  const PAD_BUTTONS = ['Left', 'Right', 'Up', 'Down', 'A', 'B', 'X', 'Start'];
   const padPrev = [{}, {}];
   const padHeld = [{}, {}];
   let padIds = [null, null];
@@ -365,7 +453,7 @@
     const ay = gp.axes[1] || 0;
     return {
       Left: b(14) || ax < -0.5, Right: b(15) || ax > 0.5, Up: b(12) || ay < -0.5, Down: b(13) || ay > 0.5,
-      A: b(0), B: b(1), Start: b(9),
+      A: b(0), B: b(1), X: b(2) || b(3) || b(5), Start: b(9), // X / Y / RB dodge
     };
   }
   function pollPads() {
@@ -434,11 +522,14 @@
       SG.updateCamera(pres.cam, w.players, stepping ? dt : 0);
       SG.drawWorld(ctx, w, pres.cam, pres.vis, a, {
         shake: game.settings.shake, labels: game.settings.labels, names: SG.UI.names, debug: game.debug, uiTicks: game.uiTicks,
+        outlines: game.settings.outlines,
       });
+      if (s.hint > 0 && !s.tut) SG.drawHint(ctx, s, game.settings.keys); // under the HUD so the countdown stays on top
       SG.drawHud(ctx, w, pres.hud, SG.UI.names, game.uiTicks);
+      if (s.tut) SG.drawTutorial(ctx, s, game.settings.keys, game.uiTicks);
       if (s.online) {
         const rtt = game.net && game.net.rtt >= 0 ? `  ${Math.round(game.net.rtt)} ms` : '';
-        const y = s.world.opts.bestOf > 1 ? 78 : 64; // below the round pips
+        const y = pres.hud.nextTagY || 66; // below the round pips / rule tag
         SG.text(ctx, SG.t('onlineTag') + rtt, VW / 2, y, { size: 9, weight: 'bold', color: 'rgba(170,255,200,0.95)', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
       }
       if (top === 'play' && game.touchUI) SG.UI.drawTouch(ctx, game, touchDown);

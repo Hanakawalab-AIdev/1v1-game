@@ -6,25 +6,32 @@
   const SG = root.SG;
   const C = SG.C;
 
+  // Day 1 controls are unchanged; v1.2 only adds a dodge key (S / ↓) for the Standard and Chaos rules.
   const DEFAULT_KEYS = {
-    p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW' },
-    p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp' },
+    p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW', dodge: 'KeyS' },
+    p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', dodge: 'ArrowDown' },
   };
+  const ACTIONS = ['left', 'right', 'jump', 'dodge'];
+  SG.ACTIONS = ACTIONS;
   const RESERVED_KEYS = ['Escape', 'F1'];
+  // Fallbacks when an older save already uses S / ↓ for something else.
+  const SPARE_DODGE = ['KeyS', 'ArrowDown', 'KeyQ', 'KeyE', 'KeyF', 'Slash', 'ShiftRight', 'ShiftLeft', 'KeyX', 'Period'];
 
   SG.defaultSettings = function (lang) {
     return {
-      version: 1,
+      version: 2,
       musicVol: 6,
       sfxVol: 8,
       mute: false,
       battleMusic: true,
       shake: true,
+      fx: 'full', // 'full' | 'reduced' (fewer particles, no screen flashes)
+      outlines: false, // high-contrast player outlines
       labels: true,
       scale: 'fit', // 'fit' | 1 | 2
       lang: lang || 'en',
       keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
-      setup: { mode: 'versus', winScore: 5, bestOf: 1, timer: 0, cpuLevel: 3, practiceOpp: 0, stageId: 'meadow' },
+      setup: { mode: 'versus', winScore: 5, bestOf: 1, timer: 0, cpuLevel: 3, practiceOpp: 0, stageId: 'meadow', rules: 'standard', chaos: 'lowgrav' },
     };
   };
 
@@ -40,17 +47,31 @@
     d.battleMusic = bool(raw.battleMusic, d.battleMusic);
     d.shake = bool(raw.shake, d.shake);
     d.labels = bool(raw.labels, d.labels);
+    d.outlines = bool(raw.outlines, d.outlines);
+    d.fx = raw.fx === 'reduced' ? 'reduced' : 'full';
     d.scale = ['fit', 1, 2].includes(raw.scale) ? raw.scale : d.scale;
     d.lang = SG.LANGS.includes(raw.lang) ? raw.lang : d.lang;
     if (raw.keys && typeof raw.keys === 'object') {
+      const valid = (v) => typeof v === 'string' && v.length > 0 && v.length < 40 && !RESERVED_KEYS.includes(v);
       for (const pl of ['p1', 'p2']) {
         for (const a of ['left', 'right', 'jump']) {
           const v = raw.keys[pl] && raw.keys[pl][a];
-          if (typeof v === 'string' && v.length < 40 && !RESERVED_KEYS.includes(v)) d.keys[pl][a] = v;
+          if (valid(v)) d.keys[pl][a] = v;
         }
       }
-      const all = ['p1', 'p2'].flatMap((pl) => ['left', 'right', 'jump'].map((a) => d.keys[pl][a]));
-      if (new Set(all).size !== all.length) d.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+      const base = ['p1', 'p2'].flatMap((pl) => ['left', 'right', 'jump'].map((a) => d.keys[pl][a]));
+      if (new Set(base).size !== base.length) d.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+      else {
+        // dodge keys: keep the saved ones; saves from v1.1 get S / ↓ unless those are taken
+        const used = new Set(base);
+        for (const pl of ['p1', 'p2']) {
+          const v = raw.keys[pl] && raw.keys[pl].dodge;
+          let key = valid(v) && !used.has(v) ? v : null;
+          if (!key) key = [DEFAULT_KEYS[pl].dodge].concat(SPARE_DODGE).find((k) => !used.has(k));
+          d.keys[pl].dodge = key;
+          used.add(key);
+        }
+      }
     }
     const s = raw.setup || {};
     d.setup.mode = ['versus', 'cpu', 'practice', 'online'].includes(s.mode) ? s.mode : d.setup.mode;
@@ -60,6 +81,8 @@
     d.setup.cpuLevel = int(s.cpuLevel, 1, 5, d.setup.cpuLevel);
     d.setup.practiceOpp = s.practiceOpp === 'human' ? 'human' : int(s.practiceOpp, 0, 5, d.setup.practiceOpp);
     d.setup.stageId = SG.STAGES.some((st) => st.id === s.stageId) ? s.stageId : d.setup.stageId;
+    d.setup.rules = SG.RULES.includes(s.rules) ? s.rules : d.setup.rules;
+    d.setup.chaos = SG.CHAOS.includes(s.chaos) ? s.chaos : d.setup.chaos;
     return d;
   };
 
@@ -73,7 +96,8 @@
   };
   // Gamepads arrive as virtual key codes "Pad<slot><Button>" (see main.js): D-pad/stick, A, B, Start.
   const PAD_NAV = { Up: 'up', Down: 'down', Left: 'left', Right: 'right', A: 'ok', Start: 'ok', B: 'back' };
-  const PAD_RE = /^Pad([01])(Up|Down|Left|Right|A|B|Start)$/;
+  const PAD_RE = /^Pad([01])(Up|Down|Left|Right|A|B|X|Start)$/;
+  SG.actionKey = (a) => ({ left: 'moveLeft', right: 'moveRight', jump: 'jump', dodge: 'dodge' })[a];
   const isVirtual = (code) => /^(Pad|Touch)/.test(code);
   const navOf = (code) => {
     for (const k in NAV) if (NAV[k].includes(code)) return k;
@@ -93,7 +117,7 @@
       {
         sfx: noop, music: noop, duck: noop, applyAudio: noop, applyDisplay: noop,
         toggleFullscreen: noop, isFullscreen: () => false,
-        load: () => null, save: noop,
+        load: () => null, save: noop, loadProfile: () => null, saveProfile: noop,
         onMatchStart: noop, onWorldEvents: noop, onTick: noop,
         // Online: netConnect(onMessage, onClose) → { send(obj), close() } or null when no server is reachable.
         netConnect: null, now: () => 0, shareUrls: () => [], copyText: () => false,
@@ -104,6 +128,9 @@
     g.hooks = h;
     g.settings = SG.sanitizeSettings(h.load(), h.defaultLang);
     SG.lang = g.settings.lang;
+    g.profile = SG.sanitizeProfile(h.loadProfile());
+    SG.profile = g.profile; // read by the renderer for cosmetics
+    g.swapSides = false;
     g.stack = ['title'];
     g.cursor = {};
     g.keys = Object.create(null);
@@ -211,12 +238,34 @@
     const k = this.settings.keys;
     const old = k[pl][action];
     for (const p2 of ['p1', 'p2']) {
-      for (const a of ['left', 'right', 'jump']) {
+      for (const a of ACTIONS) {
         if (k[p2][a] === code && !(p2 === pl && a === action)) k[p2][a] = old; // swap on conflict
       }
     }
     k[pl][action] = code;
     this.saveSettings();
+  };
+
+  P.saveProfile = function () {
+    this.hooks.saveProfile(JSON.parse(JSON.stringify(this.profile)));
+  };
+  // Customize screen: step through the UNLOCKED options of one cosmetic category.
+  P.cycleCosmetic = function (i, cat, dir) {
+    const list = SG.cosmeticList(cat, i).filter((o) => SG.isUnlocked(this.profile, o.unlock));
+    const cur = list.findIndex((o) => o.id === this.profile.sel[i][cat]);
+    const next = list[((cur < 0 ? 0 : cur) + dir + list.length) % list.length];
+    this.profile.sel[i][cat] = next.id;
+    this.saveProfile();
+  };
+  // Announce newly earned cosmetics.
+  P.announceUnlocks = function (keys) {
+    if (!keys.length) return;
+    const rewards = keys.flatMap((k) => SG.unlockRewards(k));
+    if (!rewards.length) return;
+    const nm = (o) => o.name[SG.lang] || o.name.en;
+    const names = rewards.map(nm);
+    this.toast = { text: SG.t('unlocked', names.slice(0, 2).join(' · ') + (names.length > 2 ? ' …' : '')), ticks: 240 };
+    this.hooks.sfx('unlock');
   };
 
   // ---------------------------------------------------------------- menus (model)
@@ -237,7 +286,9 @@
           { id: 'versus', label: () => t('localVs'), ok: () => g.openSetup('versus') },
           { id: 'cpu', label: () => t('vsCpu'), ok: () => g.openSetup('cpu') },
           { id: 'practice', label: () => t('practice'), ok: () => g.openSetup('practice') },
+          { id: 'tutorial', label: () => t('tutorial') + (g.profile.tutorial ? '  ✓' : ''), ok: () => g.startTutorial() },
           { id: 'online', label: () => t('online'), ok: () => g.go('online') },
+          { id: 'customize', label: () => t('customize'), ok: () => g.go('customize') },
           { id: 'settings', label: () => t('settings'), ok: () => g.go('settings') },
           { id: 'howto', label: () => t('howTo'), ok: () => { g.howPage = 0; g.go('howto'); } },
           { id: 'credits', label: () => t('credits'), ok: () => g.go('credits') },
@@ -248,6 +299,12 @@
         if (mode === 'cpu') {
           items.push({ id: 'cpuLevel', label: () => t('cpuLevel'), value: () => t('level', su.cpuLevel) + '  ' + t('lvNames')[su.cpuLevel],
             adjust: (d) => { su.cpuLevel = SG.clamp(su.cpuLevel + d, 1, 5); g.saveSettings(); } });
+        }
+        items.push({ id: 'rules', label: () => t('rules'), value: () => t('rules_' + su.rules),
+          adjust: (d) => { su.rules = cycle(SG.RULES, su.rules, d); g.saveSettings(); } });
+        if (su.rules === 'chaos') {
+          items.push({ id: 'chaos', label: () => t('chaosRule'), value: () => t('chaos_' + su.chaos),
+            adjust: (d) => { su.chaos = cycle(SG.CHAOS, su.chaos, d); g.saveSettings(); } });
         }
         if (mode === 'practice') {
           const opts = [0, 1, 2, 3, 4, 5, 'human'];
@@ -275,6 +332,9 @@
           { id: 'mute', label: () => t('mute'), value: () => onOff(s.mute), adjust: toggle('mute'), ok: toggle('mute') },
           { id: 'battleMusic', label: () => t('battleMusic'), value: () => onOff(s.battleMusic), adjust: toggle('battleMusic'), ok: toggle('battleMusic') },
           { id: 'shake', label: () => t('shake'), value: () => onOff(s.shake), adjust: toggle('shake'), ok: toggle('shake') },
+          { id: 'fx', label: () => t('fxLevel'), value: () => t(s.fx === 'full' ? 'fxFull' : 'fxReduced'),
+            adjust: () => g.changeSetting('fx', s.fx === 'full' ? 'reduced' : 'full'), ok: () => g.changeSetting('fx', s.fx === 'full' ? 'reduced' : 'full') },
+          { id: 'outlines', label: () => t('outlines'), value: () => onOff(s.outlines), adjust: toggle('outlines'), ok: toggle('outlines') },
           { id: 'labels', label: () => t('labels'), value: () => onOff(s.labels), adjust: toggle('labels'), ok: toggle('labels') },
           { id: 'scale', label: () => t('display'), value: () => (s.scale === 'fit' ? t('fit') : s.scale + '×'),
             adjust: (d) => g.changeSetting('scale', cycle(['fit', 1, 2], s.scale, d)) },
@@ -290,9 +350,9 @@
       case 'controls': {
         const items = [];
         for (const pl of ['p1', 'p2']) {
-          for (const a of ['left', 'right', 'jump']) {
+          for (const a of ACTIONS) {
             items.push({ id: pl + a, player: pl, action: a,
-              label: () => pl.toUpperCase() + '  ' + t(a === 'left' ? 'moveLeft' : a === 'right' ? 'moveRight' : 'jump'),
+              label: () => pl.toUpperCase() + '  ' + t(SG.actionKey(a)),
               value: () => (g.capture && g.capture.player === pl && g.capture.action === a ? '…' : SG.keyName(s.keys[pl][a])),
               ok: () => { g.capture = { player: pl, action: a }; } });
           }
@@ -323,7 +383,7 @@
         }
         return [
           { id: 'resume', label: () => t('resume'), ok: () => g.resume() },
-          { id: 'restart', label: () => t('restart'), ok: () => g.startMatch() },
+          { id: 'restart', label: () => t('restart'), ok: () => g.restartMatch() },
           { id: 'settings', label: () => t('settings'), ok: () => g.go('settings') },
           { id: 'menu', label: () => t('mainMenu'), ok: () => g.quitToMenu() },
         ];
@@ -335,10 +395,29 @@
           ];
         }
         return [
-          { id: 'rematch', label: () => t('rematch'), ok: () => g.startMatch() },
+          { id: 'rematch', label: () => t('rematch'), ok: () => g.restartMatch() },
+          { id: 'swap', label: () => t('rematchSwap'), ok: () => { g.swapSides = !g.swapSides; g.restartMatch(); } },
           { id: 'stage', label: () => t('changeStage'), ok: () => { g.endSession(); g.stack = ['main', 'setup', 'stage']; g.enterScreen(); } },
           { id: 'menu', label: () => t('mainMenu'), ok: () => g.quitToMenu() },
         ];
+      case 'customize': {
+        const items = [];
+        for (const i of [0, 1]) {
+          for (const cat of ['skin', 'fx', 'pose']) {
+            items.push({ id: cat + i, player: i, cat,
+              label: () => 'P' + (i + 1) + '  ' + t('cos_' + cat),
+              value: () => {
+                const list = SG.cosmeticList(cat, i);
+                const o = list.find((x) => x.id === g.profile.sel[i][cat]) || list[0];
+                const open = list.filter((x) => SG.isUnlocked(g.profile, x.unlock)).length;
+                return (o.name[SG.lang] || o.name.en) + '  (' + open + '/' + list.length + ')';
+              },
+              adjust: (d) => g.cycleCosmetic(i, cat, d), ok: () => g.cycleCosmetic(i, cat, 1) });
+          }
+        }
+        items.push({ id: 'back', label: () => t('back'), ok: () => g.back() });
+        return items;
+      }
       default:
         return null;
     }
@@ -361,23 +440,105 @@
       bestOf: practice ? 1 : su.bestOf,
       timeLimit: practice ? 0 : su.timer,
       cpuLevel: su.mode === 'cpu' ? su.cpuLevel : practice && su.practiceOpp !== 'human' ? su.practiceOpp : null,
+      rules: su.rules,
+      chaos: su.chaos,
+      swap: this.swapSides,
     };
   };
 
-  P.startMatch = function (seed) {
-    const opts = this.matchOptions();
+  // opts: match options (default: from the setup screens). Tutorial and rematches pass their own.
+  P.startMatch = function (seed, opts) {
+    opts = opts || this.matchOptions();
+    opts.swap = this.swapSides;
     this.saveSettings();
     this.matchCounter++;
     const aiSeed = seed !== undefined ? seed : (this.hooks.seed ? this.hooks.seed() : this.matchCounter * 7919);
     const world = SG.createWorld(opts);
     const ai = opts.cpuLevel === null || opts.cpuLevel === undefined ? null : SG.createAI(opts.cpuLevel, aiSeed);
-    this.session = { opts, world, ai, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT };
+    const tutorial = opts.mode === 'tutorial';
+    this.session = {
+      opts, world, ai, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT, recorded: false,
+      solo: !!ai || tutorial, // one local player: P1 may use either key set
+      tut: tutorial ? { step: 0, walked: 0, jumps: 0, dashes: 0, done: false, flash: 0, t: 0 } : null,
+      hint: 0,
+    };
+    // first match with the new rules: a short on-screen explanation
+    if (!tutorial && opts.rules !== 'classic' && !this.profile.seenHint) {
+      this.session.hint = 420;
+      this.profile.seenHint = true;
+      this.saveProfile();
+    }
     this.releaseAll();
     this.stack = ['play'];
     this.focusPaused = false;
     this.enterScreen();
     this.hooks.onMatchStart(this.session);
     this.hooks.sfx('count', { n: 3 });
+  };
+
+  // Same rules and stage again (pause → Restart, results → Rematch / Swap Sides).
+  P.restartMatch = function () {
+    const o = Object.assign({}, this.session ? this.session.opts : this.matchOptions());
+    this.startMatch(undefined, o);
+  };
+
+  P.startTutorial = function () {
+    this.swapSides = false;
+    this.startMatch(undefined, {
+      stageId: 'meadow', mode: 'tutorial', winScore: 0, bestOf: 1, timeLimit: 0, cpuLevel: null, rules: 'standard', chaos: 'lowgrav', tutorial: true,
+    });
+  };
+
+  // Tutorial: advance when the current task has really been done in the match.
+  P.tutorialUpdate = function () {
+    const s = this.session;
+    const tut = s.tut;
+    const w = s.world;
+    const me = w.players[0];
+    if (tut.flash > 0) tut.flash--;
+    if (tut.done || w.phase !== 'playing') return;
+    tut.t++;
+    const step = SG.TUTORIAL[tut.step];
+    let ok = false;
+    if (step === 'move') {
+      tut.walked += Math.abs(me.x - me.px);
+      ok = tut.walked >= 160;
+    } else if (step === 'jump') ok = tut.jumps >= 2;
+    else if (step === 'platform') ok = me.onGround && me.riding >= 0;
+    else if (step === 'dodge') ok = tut.dashes >= 2;
+    else if (step === 'stomp') ok = me.score >= 1;
+    else if (step === 'item') {
+      ok = !!tut.gotItem;
+      if (!ok && !w.item) {
+        const spot = SG.itemSpots(w.stage)[0];
+        SG.spawnItem(w, 'speed', spot.x, spot.y, true);
+      }
+    }
+    if (!ok) return;
+    tut.step++;
+    tut.flash = 50;
+    tut.t = 0;
+    tut.jumps = 0;
+    tut.dashes = 0;
+    if (tut.step >= SG.TUTORIAL.length) {
+      tut.done = true;
+      this.announceUnlocks(SG.completeTutorial(this.profile));
+      this.saveProfile();
+      this.hooks.sfx('victory');
+    } else this.hooks.sfx('step');
+  };
+
+  // Lifetime records and unlocks (not for practice / tutorial).
+  P.recordResult = function () {
+    const s = this.session;
+    if (s.recorded) return;
+    s.recorded = true;
+    const w = s.world;
+    const mode = s.online ? 'online' : s.opts.mode;
+    const slots = s.online ? [s.online.slot] : mode === 'versus' ? [0, 1] : [0];
+    const keys = SG.recordMatch(this.profile, { mode, cpuLevel: s.opts.cpuLevel, winner: w.matchWinner, slots, stats: w.stats });
+    this.saveProfile();
+    this.announceUnlocks(keys);
   };
 
   P.endSession = function () {
@@ -424,11 +585,11 @@
   // In single-player and online modes the one local player may use either set.
   P.humanInput = function (i) {
     const s = this.session;
-    const solo = !!(s && (s.ai || s.online));
+    const solo = !!(s && (s.ai || s.online || s.solo));
     const srcs = solo && i === 0 ? [0, 1] : [i];
     const k = this.keys;
     const pr = this.pressed;
-    const inp = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+    const inp = { left: false, right: false, jumpHeld: false, jumpPressed: false, dodgePressed: false };
     for (const src of srcs) {
       const b = this.settings.keys[src === 0 ? 'p1' : 'p2'];
       const pad = 'Pad' + src;
@@ -436,10 +597,12 @@
       const L = [b.left, pad + 'Left', touch + 'Left'];
       const R = [b.right, pad + 'Right', touch + 'Right'];
       const J = [b.jump, pad + 'A', pad + 'B', touch + 'Jump'];
+      const D = [b.dodge, pad + 'X', touch + 'Dodge'];
       inp.left = inp.left || L.some((c) => k[c]);
       inp.right = inp.right || R.some((c) => k[c]);
       inp.jumpHeld = inp.jumpHeld || J.some((c) => k[c]);
       inp.jumpPressed = inp.jumpPressed || J.some((c) => pr[c]);
+      inp.dodgePressed = inp.dodgePressed || D.some((c) => pr[c]);
     }
     return inp;
   };
@@ -450,7 +613,7 @@
     const w = s.world;
     if (withInput) {
       const i0 = this.humanInput(0);
-      const i1 = s.ai ? s.ai.think(w, 1) : this.humanInput(1);
+      const i1 = s.ai ? s.ai.think(w, 1) : s.solo ? SG.NO_INPUT : this.humanInput(1);
       s.aiInput = s.ai ? i1 : SG.NO_INPUT;
       return [i0, i1];
     }
@@ -466,6 +629,9 @@
     SG.stepWorld(w, inputs);
     for (const ev of w.events) this.onWorldEvent(ev);
     this.hooks.onWorldEvents(w.events, s);
+    if (s.tut) this.tutorialUpdate();
+    if (s.hint > 0 && w.phase !== 'countdown') s.hint--;
+    if (w.phase === 'matchEnd' && !s.recorded) this.recordResult();
     this.hooks.onTick(s);
     if (w.phase === 'matchEnd' && !s.resultsShown && w.phaseTimer >= 20) {
       s.resultsShown = true;
@@ -480,10 +646,29 @@
       case 'count': sfx('count', { n: ev.n }); break;
       case 'go': sfx('go'); break;
       case 'roundStart': sfx('count', { n: 3 }); break;
-      case 'jump': sfx('jump', { who: ev.who }); break;
+      case 'jump':
+        sfx('jump', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.jumps++;
+        break;
       case 'land': if (ev.speed > 2) sfx('land', { who: ev.who, speed: ev.speed }); break;
       case 'bump': sfx('bump'); break;
       case 'stomp': sfx('stomp', { who: ev.top }); sfx('respawn'); break;
+      case 'dash':
+        sfx('dash', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.dashes++;
+        break;
+      case 'evade': sfx('evade', { who: ev.who }); break;
+      case 'shieldBreak': sfx('shieldBreak', { who: ev.bottom }); break;
+      case 'itemSpawn': sfx('itemSpawn'); break;
+      case 'pickup':
+        sfx('pickup', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.gotItem = true;
+        break;
+      case 'itemContested': case 'itemExpire': sfx('itemGone'); break;
+      case 'eventWarn': sfx('warn'); break;
+      case 'eventStart': sfx('ev_' + ev.kind); break;
+      case 'zap': sfx('zapHit', { who: ev.who }); break;
+      case 'callout': sfx('callout', { who: ev.who }); break;
       case 'score': {
         const w = s.world;
         const ws = w.opts.winScore;
@@ -529,7 +714,7 @@
 
   P.onlineOpts = function () {
     const o = this.matchOptions();
-    return SG.sanitizeOnlineOpts({ stageId: o.stageId, winScore: o.winScore, bestOf: o.bestOf, timeLimit: o.timeLimit });
+    return SG.sanitizeOnlineOpts({ stageId: o.stageId, winScore: o.winScore, bestOf: o.bestOf, timeLimit: o.timeLimit, rules: o.rules, chaos: o.chaos });
   };
 
   // intent: 'create' | 'join'
@@ -537,7 +722,7 @@
     this.netClose();
     const n = {
       intent, phase: 'connecting', code: code || '', urls: [], slot: -1, rtt: -1,
-      votes: [false, false], pausedBy: -1, press: 0, sentPress: 0, lastBits: -1, conn: null, closing: false,
+      votes: [false, false], pausedBy: -1, press: 0, sentPress: 0, dodges: 0, sentDodges: 0, lastBits: -1, conn: null, closing: false,
     };
     this.net = n;
     const conn = this.hooks.netConnect
@@ -677,7 +862,7 @@
     const opts = SG.sanitizeOnlineOpts(msg.opts);
     const world = SG.createWorld(opts);
     this.session = {
-      opts, world, ai: null, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT,
+      opts, world, ai: null, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT, recorded: false, solo: true, tut: null, hint: 0,
       online: { slot: msg.you, queue: [], history: [], hashes: new Map(), started: false, n: 0, stalls: 0, desyncs: 0, resyncs: 0 },
     };
     n.phase = 'match';
@@ -707,11 +892,13 @@
     // 1) send this device's input (nothing is held while a menu is open over the match)
     const inp = this.top() === 'play' ? this.humanInput(0) : SG.NO_INPUT;
     if (inp.jumpPressed) n.press++;
+    if (inp.dodgePressed) n.dodges++;
     const bits = SG.packHeld(inp);
-    if (bits !== n.lastBits || n.press !== n.sentPress) {
-      n.conn.send({ t: 'in', b: bits, p: n.press });
+    if (bits !== n.lastBits || n.press !== n.sentPress || n.dodges !== n.sentDodges) {
+      n.conn.send({ t: 'in', b: bits, p: n.press, d: n.dodges });
       n.lastBits = bits;
       n.sentPress = n.press;
+      n.sentDodges = n.dodges;
     }
     // 2) play the server's frames, keeping a small buffer against network jitter
     const NET = SG.NET;
@@ -804,6 +991,14 @@
         if (!repeat) this.pause(false);
         return;
       }
+      const s = this.session;
+      // Finished tutorial: Enter leaves. A key that is also a game control (controller A = jump,
+      // or a jump/dodge key rebound to Space/Enter) keeps playing instead of quitting by surprise.
+      if (s && s.tut && s.tut.done && navOf(code) === 'ok' && !repeat && !this.isGameControl(code)) {
+        this.hooks.sfx('select');
+        this.quitToMenu();
+        return;
+      }
       if (!this.keys[code] && !repeat) this.pressed[code] = true;
       this.keys[code] = true;
       return;
@@ -811,6 +1006,13 @@
     this.keys[code] = true;
     if (top === 'join' && this.joinScreenKey(code, repeat)) return;
     this.menuKey(code, repeat);
+  };
+
+  // True when `code` moves, jumps or dodges for either player (keyboard binding, controller, touch).
+  P.isGameControl = function (code) {
+    if (isVirtual(code)) return true;
+    const k = this.settings.keys;
+    return ACTIONS.some((a) => k.p1[a] === code || k.p2[a] === code);
   };
 
   P.keyUp = function (code) {
@@ -893,7 +1095,7 @@
       else if (nav === 'ok' && !repeat) {
         g.hooks.sfx('select');
         if (g.settings.setup.mode === 'online') g.onlineCreate();
-        else g.startMatch();
+        else { g.swapSides = false; g.startMatch(); }
       }
       else if (nav === 'back' && !repeat) { g.hooks.sfx('back'); g.back(); }
       return;
@@ -941,22 +1143,26 @@
   // Two clusters when two people share one touch screen, otherwise one big layout for one player.
   P.touchButtons = function () {
     const s = this.session;
-    const shared = !!(s && !s.ai && !s.online);
+    const shared = !!(s && !s.solo && !s.online);
+    const dodge = !!(s && s.world.stage.dodge);
     const VW = C.VIEW_W;
     const VH = C.VIEW_H;
     const b = [];
     if (shared) {
       const y = VH - 34;
-      b.push({ code: 'Touch0Left', x: 46, y, r: 27, icon: 'left', who: 0 });
-      b.push({ code: 'Touch0Right', x: 112, y, r: 27, icon: 'right', who: 0 });
-      b.push({ code: 'Touch0Jump', x: 190, y, r: 30, icon: 'jump', who: 0 });
-      b.push({ code: 'Touch1Jump', x: VW - 190, y, r: 30, icon: 'jump', who: 1 });
-      b.push({ code: 'Touch1Left', x: VW - 112, y, r: 27, icon: 'left', who: 1 });
-      b.push({ code: 'Touch1Right', x: VW - 46, y, r: 27, icon: 'right', who: 1 });
+      b.push({ code: 'Touch0Left', x: 42, y, r: 26, icon: 'left', who: 0 });
+      b.push({ code: 'Touch0Right', x: 104, y, r: 26, icon: 'right', who: 0 });
+      b.push({ code: 'Touch0Jump', x: 176, y, r: 30, icon: 'jump', who: 0 });
+      if (dodge) b.push({ code: 'Touch0Dodge', x: 176, y: y - 66, r: 22, icon: 'dodge', who: 0 });
+      b.push({ code: 'Touch1Jump', x: VW - 176, y, r: 30, icon: 'jump', who: 1 });
+      if (dodge) b.push({ code: 'Touch1Dodge', x: VW - 176, y: y - 66, r: 22, icon: 'dodge', who: 1 });
+      b.push({ code: 'Touch1Left', x: VW - 104, y, r: 26, icon: 'left', who: 1 });
+      b.push({ code: 'Touch1Right', x: VW - 42, y, r: 26, icon: 'right', who: 1 });
     } else {
       b.push({ code: 'Touch0Left', x: 56, y: VH - 42, r: 36, icon: 'left', who: 0 });
       b.push({ code: 'Touch0Right', x: 146, y: VH - 42, r: 36, icon: 'right', who: 0 });
       b.push({ code: 'Touch0Jump', x: VW - 72, y: VH - 46, r: 42, icon: 'jump', who: 0 });
+      if (dodge) b.push({ code: 'Touch0Dodge', x: VW - 170, y: VH - 38, r: 30, icon: 'dodge', who: 0 });
     }
     b.push({ code: 'TouchPause', x: VW / 2, y: VH - 22, r: 17, icon: 'pause', who: -1 });
     return b;

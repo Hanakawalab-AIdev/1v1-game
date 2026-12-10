@@ -4,7 +4,7 @@
 const path = require('path');
 const JS = path.join(__dirname, '..', 'js');
 const fs = require('fs');
-for (const f of ['core.js', 'i18n.js', 'stages.js', 'sim.js', 'ai.js', 'net.js', 'game.js']) {
+for (const f of ['core.js', 'i18n.js', 'stages.js', 'sim.js', 'ai.js', 'net.js', 'progress.js', 'game.js']) {
   if (fs.existsSync(path.join(JS, f))) require(path.join(JS, f));
 }
 const SG = globalThis.SG;
@@ -465,7 +465,7 @@ test('AI uses legal inputs only and obeys physics (speed, bounds)', () => {
   for (let k = 0; k < 3000; k++) {
     const inp = ai.think(w, 1);
     const keys = Object.keys(inp).sort().join();
-    eq(keys, 'jumpHeld,jumpPressed,left,right', 'input shape');
+    eq(keys, 'dodgePressed,jumpHeld,jumpPressed,left,right', 'input shape');
     SG.stepWorld(w, [I(), inp]);
     const p = w.players[1];
     assert(p.x >= 0 && p.x <= w.stage.width - p.w, 'in bounds');
@@ -525,6 +525,8 @@ test('practice dummy never jumps', () => {
 // ---------------------------------------------------------------- game controller
 if (SG.Game) require('./game-tests.js')(SG, { test, assert, eq, near, I });
 if (SG.Game && SG.NET) require('./net-tests.js')(SG, { test, assert, eq, near, I });
+if (SG.Game) require('./v12-tests.js')(SG, { test, assert, eq, near, I });
+if (SG.Game) require('./bugfix-tests.js')(SG, { test, assert, eq, near, I });
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failures.length) {

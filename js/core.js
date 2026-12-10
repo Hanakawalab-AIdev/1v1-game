@@ -29,7 +29,41 @@
     VIEW_H: 400,
   });
 
-  SG.NO_INPUT = Object.freeze({ left: false, right: false, jumpHeld: false, jumpPressed: false });
+  // ===== Standard / Chaos rule values (v1.2). Classic rules never read these. =====
+  // All timings are in ticks (60 per second). Everything here applies identically to both players.
+  SG.R = Object.freeze({
+    DASH_TICKS: 10,           // dodge-dash length
+    DASH_SPEED: 7.5,          // px/tick while dashing (air dash also pauses gravity)
+    DASH_EVADE: 2,            // a dash cannot be stomped while more than this many dash ticks remain:
+                              // ticks 1–7 of the 10-tick dash (the last 3 ticks are vulnerable)
+    DASH_COOLDOWN: 75,        // 1.25 s between dashes, plus one air dash per jump
+    ITEM_FIRST: 480,          // first pickup appears 8 s into a round…
+    ITEM_GAP: 600,            // …and 10 s after the previous one is gone
+    ITEM_WARN: 90,            // 1.5 s sparkle before it can be collected
+    ITEM_LIFE: 600,           // a pickup disappears after 10 s
+    ITEM_SIZE: 22,
+    EFFECT_TICKS: 360,        // speed / jump boost: 6 s
+    SHIELD_TICKS: 600,        // shield: 10 s or until it blocks one stomp
+    SPEED_MULT: 1.25,         // 4 → 5 px/tick
+    JUMP_BOOST: 13.5,         // 12 → 13.5 (≈ 27 % higher)
+    SHIELD_INVULN: 45,        // after a shield blocks a stomp
+    EVENT_FIRST: 900,         // first stage event 15 s into a round…
+    EVENT_GAP: 1200,          // …then every 20 s
+    EVENT_WARN: 120,          // 2 s warning before every event
+    WIND: 1.4,                // px/tick gust push
+    ZAP_STUN: 36,
+    ZAP_BOUNCE: 9,
+    BASS_HOP: 9,
+    LAUNCH_TICKS: 14,         // event launches are not cut short by releasing jump
+    LOWGRAV: 0.38,            // Chaos
+    LOWGRAV_FALL: 10,
+    TURBO_SPEED: 6,
+    SHRINK_MIN: 0.55,
+    SHRINK_TICKS: 3600,       // platforms reach minimum width after 60 s
+    COMBO_TICKS: 300,         // two stomps within 5 s without being stomped = DOUBLE
+  });
+
+  SG.NO_INPUT = Object.freeze({ left: false, right: false, jumpHeld: false, jumpPressed: false, dodgePressed: false });
 
   SG.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
   SG.lerp = (a, b, t) => a + (b - a) * t;

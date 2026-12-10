@@ -850,3 +850,106 @@ Merge into main
 ```text
 give the option of copying link while creating the room
 ```
+
+## 10. Strategic update (2026-12-11)
+
+```text
+Improve the existing Stomp Duel game to make matches more strategic, challenging, replayable, and visually polished.
+
+Stomp Duel is a local 1v1 platform fighter where two players share a keyboard and score by stomping on each other. The stomp mechanic is already implemented. Keep it as the main way to score, and build more variety around it without changing the game’s identity.
+
+Before editing, inspect the existing project and identify its current features, controls, art, physics, and architecture. Work within the existing project. Preserve working features, default controls, fair collision rules, and competitive balance.
+
+GAMEPLAY
+
+Add a carefully chosen set of features that create meaningful decisions during matches:
+
+- Give arenas distinct stage events, such as a moving platform, brief wind gust, or platform that temporarily drops. Clearly signal each event and apply the same conditions to both players.
+- Add occasional, visible pickups with modest temporary effects, such as a speed boost, one-hit shield, or jump boost. Balance them so they don’t make stomps unavoidable or give either player an unfair advantage.
+- Consider adding a limited defensive move, such as an air dodge or quick sidestep, with a cooldown. Use controls that fit the existing setup and give both players equal access.
+- Make stages feel different through layouts and tactics, while keeping competitive arenas symmetrical and hazards fair.
+- Support optional match rules such as a timer, best-of-three rounds, or a configurable score limit. Keep the default match quick to start.
+- Add clear scoring feedback for combos or skillful plays. Keep any score bonuses modest so player skill and stomps remain central.
+
+MORE REASONS TO PLAY
+
+- Add a short interactive tutorial and a practice mode where players can learn movement, timing, and defensive moves without affecting match records.
+- Add optional “Chaos” rules, such as low gravity, shrinking platforms, or faster movement. Keep these rules separate from the standard competitive mode.
+- Add cosmetic unlocks earned through play, such as character colors, stomp effects, victory poses, or announcer lines. Unlocks must not affect competitive balance.
+- After each match, show a concise recap with highlights such as the closest round, longest survival, or comeback. Only include highlights that can be supported by actual match data.
+- Offer a quick rematch flow, with an option to switch player sides between matches.
+
+GRAPHICS AND PRESENTATION
+
+Give the game a cohesive visual identity:
+
+- Improve the Red and Blue character designs while keeping them easy to tell apart during fast action.
+- Add clear animations for running, jumping, falling, landing, being stomped, respawning, victory, and defeat. Visual animation must not change collision hitboxes.
+- Give each arena a distinct theme and atmosphere, such as a stormy rooftop, toybox arena, or neon tournament stage. Keep competitive layouts fair and readable.
+- Add concise visual effects for jumps, landings, stomps, pickups, points, and round wins. Effects must not obscure gameplay.
+- Refresh the menus and HUD to match the game’s art style. Keep scores, countdowns, controls, and match status easy to read.
+- Use a consistent palette, typography, and icon style.
+- Keep effects lightweight and provide options to reduce or disable screen shake and intense effects.
+
+FAIRNESS AND ACCESSIBILITY
+
+- Preserve fixed-timestep physics, equal rules for both players, symmetrical competitive stages, and existing default controls.
+- Signal hazards and events early enough for both players to react.
+- Prevent pickups and events from unfairly favoring a starting position or respawning player.
+- Explain new mechanics briefly in the controls screen or with a first-use hint.
+- Include useful accessibility options, such as remappable controls, colorblind-friendly player outlines, and adjustable visual effects.
+- Use assets that work offline. Do not rely on broken external links or unavailable services.
+- Do not leave placeholder graphics, unfinished buttons, or nonfunctional features.
+
+SCOPE AND WORKFLOW
+
+Inspect the implementation before editing. Choose features that fit the existing architecture and can be completed and tested. Keep the standard match easy to understand; optional modes and modifiers must not complicate the default experience.
+
+Make the selected changes directly in the existing project, test the gameplay, visuals, controls, and match flow, and update the development checklist if one exists.
+
+In your final report, summarize the changes, tests actually performed, and any remaining limitations. Preserve the existing game wherever possible, and do not claim a feature is tested unless you verified it.
+```
+
+## 11. QA bug-fix pass (2026-12-11)
+
+```text
+Act as a senior game developer and QA engineer. Inspect the existing Stomp Duel project, find and fix its bugs, and verify the fixes.
+
+Stomp Duel is a local 1v1 platform fighter where two players share a keyboard and score by stomping on each other. Preserve the game’s existing design, features, controls, and competitive rules unless a specific bug requires a change.
+
+BUG-FIX WORKFLOW
+
+1. Inspect the project structure, documentation, recent changes, and relevant source files before editing. Understand how the game runs, how its physics and collisions work, and how its menus, settings, and game modes connect.
+2. Look for reproducible bugs and likely failure points, including:
+   - Player movement, jumping, landing, stomping, collisions, scoring, and respawning.
+   - Keyboard input, simultaneous key presses, and behavior when the game loses focus.
+   - Round starts, countdowns, match endings, rematches, pauses, and returning to the menu.
+   - Menu buttons, settings, audio, stages, AI, and other implemented modes.
+   - Asset loading, offline operation, resizing, and launching the game as documented.
+3. Reproduce each bug before fixing it when possible. Record the steps and observed behavior so the cause is clear.
+4. Fix the underlying cause with the smallest reasonable change. Preserve working features and fair, consistent physics. Do not rewrite unrelated systems or add new gameplay features as part of the bug-fix work.
+5. Add or update a regression check for each fix where the project’s existing test setup supports it. Run the relevant tests and verify the affected game behavior. Do not claim a test passed unless it was actually run.
+6. Review the changes for unintended effects and update bug or development documentation if the project has a place for it.
+
+If a suspected issue cannot be reproduced, describe the evidence and your reasoning before deciding whether to change code. If the project has no automated tests, use the available manual checks and clearly report what you checked and what remains unverified.
+
+In your final report, list each confirmed bug, its cause, the fix, and how you verified it. Also mention any suspected issues that remain unresolved and any limitations in testing.
+```
+
+## 12. Merge decision (2026-12-11)
+
+```text
+Not yet
+```
+
+## 13. Question (2026-12-11)
+
+```text
+has all bug debuged?
+```
+
+## 14. Second check and merge (2026-12-11)
+
+```text
+check once again and after that update to the main folder in git hub also add the propt used in this sessions
+```

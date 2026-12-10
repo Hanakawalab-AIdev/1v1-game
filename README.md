@@ -56,10 +56,12 @@ Online play needs the page to be opened from `server.js` (not from the file or f
 
 ## Controls (defaults: unchanged from Day 1, remappable in Settings → Controls)
 
-| | Move | Jump |
-|---|---|---|
-| **P1 — Ember (red, ▲)** | A / D | W |
-| **P2 — Tide (blue, ●)** | ← / → | ↑ |
+| | Move | Jump | Dodge-dash (Standard/Chaos) |
+|---|---|---|---|
+| **P1 — Ember (red, ▲)** | A / D | W | S |
+| **P2 — Tide (blue, ●)** | ← / → | ↑ | ↓ |
+
+Controllers: D-pad/stick, A/B jump, X/Y dodge, Start pause. Touch screens get on-screen buttons.
 
 - `Esc`: pause (Resume / Restart / Settings / Main Menu)  · `F1`: debug overlay
 - Menus: arrow keys or WASD, `Enter`/`Space` to confirm, `Esc` to go back. The mouse works too.
@@ -73,6 +75,19 @@ Online play needs the page to be opened from `server.js` (not from the file or f
   aim error, mistakes and strategy. Never in speed, jump power or information.
 - **Practice:** endless, no score limit. Opponent: training dummy (walks, never attacks), CPU 1–5 or a human.
 - **Online / Wi-Fi:** each player on their own device (see *Multi-device play*).
+- **Tutorial:** six short steps (move, jump, platform, dodge, stomp, power-up), each finished by doing it.
+- **Customize:** colours, stomp effects and victory poses unlocked by playing (cosmetic only).
+
+**Rules** (Match setup):
+- **Standard** (default): stomps score; plus the dodge-dash, power-ups in the middle of the stage and one
+  stage event per stage. Everything is announced early and treats both players the same.
+- **Classic:** exactly the original Day 1 rules.
+- **Chaos** (just for fun): Standard plus Low Gravity, Shrinking Platforms or Turbo Speed.
+
+Power-ups: **Speed** (+25 %, 6 s), **Shield** (blocks one stomp, 10 s), **High Jump** (6 s). They sparkle for
+1.5 s before they can be taken, appear only on the centre line, and vanish if both players touch them at once.
+Call-outs like DOUBLE! or REVENGE! are for show only: only stomps score. After each match a recap lists
+highlights taken from the match's own statistics. Rematch, or rematch with sides swapped.
 
 Match setup: points to win (1–10, default 5), format (single / best of 3 / best of 5),
 time limit (off / 60 / 90 / 120 s). When time runs out the leader wins; a tie goes to **sudden death** (next stomp wins).
@@ -85,13 +100,19 @@ time limit (off / 60 / 90 / 120 s). When time runs out the leader wins; a tie go
 | **Sunset Docks** | Two rafts slide in and out horizontally. |
 | **Crystal Cavern** | Twin lifts rise and fall. Ride them to strike from above. |
 | **Neon Rooftops** | 1200 px wide scrolling stage; the camera follows and zooms out to keep both fighters in view. |
+| **Storm Tower** | Stormy rooftop with lightning rods and twin lifts. |
+
+Stage events (Standard/Chaos, every 20 s after 15 s, with a 2-second warning banner): Meadow **gusts** push
+both fighters, Docks **high tide** floods the low docks, Cavern **cave-in** drops the middle ledge, Neon **bass drop**
+bounces everyone on the ground, Storm Tower **lightning** strikes both rod platforms (a short stun).
 
 Moving platforms follow fixed, looping paths (dashed rails show their track) and carry anyone standing on them.
 
 ## Settings (saved automatically)
 
 Music volume, sound volume, mute, battle music on/off, screen shake on/off, player tags on/off,
-display size (fit window / 1× / 2×), fullscreen, language (English / 日本語), key remapping, reset to defaults.
+display size (fit window / 1× / 2×), fullscreen, language (English / 日本語), key remapping, reset to defaults,
+visual effects (Full / Reduced), high-contrast player outlines.
 
 ## Fair-play rules
 

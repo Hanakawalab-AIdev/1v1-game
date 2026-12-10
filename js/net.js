@@ -14,7 +14,7 @@
   const SG = root.SG;
 
   SG.NET = Object.freeze({
-    PROTOCOL: 1,
+    PROTOCOL: 2, // v1.2: dodge presses, rules
     HASH_EVERY: 60, // ticks between state fingerprints
     CODE_LEN: 4, // room codes are 4 digits
     START_BUFFER: 2, // frames a device collects before it starts playing them
@@ -28,6 +28,7 @@
   const BIT_RIGHT = 2;
   const BIT_HELD = 4;
   const BIT_PRESSED = 8;
+  const BIT_DODGE = 16; // dodge pressed this tick (broadcast frames only)
 
   // Held buttons → bits (what a device sends).
   SG.packHeld = function (inp) {
@@ -35,7 +36,7 @@
   };
   // One player's input for one tick → bits (what the server broadcasts).
   SG.packInput = function (inp) {
-    return SG.packHeld(inp) | (inp.jumpPressed ? BIT_PRESSED : 0);
+    return SG.packHeld(inp) | (inp.jumpPressed ? BIT_PRESSED : 0) | (inp.dodgePressed ? BIT_DODGE : 0);
   };
   SG.unpackInput = function (bits) {
     return {
@@ -43,6 +44,7 @@
       right: (bits & BIT_RIGHT) !== 0,
       jumpHeld: (bits & BIT_HELD) !== 0,
       jumpPressed: (bits & BIT_PRESSED) !== 0,
+      dodgePressed: (bits & BIT_DODGE) !== 0,
     };
   };
 
@@ -61,6 +63,8 @@
       bestOf: [1, 3, 5].includes(o.bestOf) ? o.bestOf : 1,
       timeLimit: [0, 60, 90, 120].includes(o.timeLimit) ? o.timeLimit : 0,
       cpuLevel: null,
+      rules: SG.RULES.includes(o.rules) ? o.rules : 'standard',
+      chaos: SG.CHAOS.includes(o.chaos) ? o.chaos : 'lowgrav',
     };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

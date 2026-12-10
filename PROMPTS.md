@@ -935,3 +935,21 @@ If a suspected issue cannot be reproduced, describe the evidence and your reason
 
 In your final report, list each confirmed bug, its cause, the fix, and how you verified it. Also mention any suspected issues that remain unresolved and any limitations in testing.
 ```
+
+## 12. Merge decision (2026-12-11)
+
+```text
+Not yet
+```
+
+## 13. Question (2026-12-11)
+
+```text
+has all bug debuged?
+```
+
+## 14. Second check and merge (2026-12-11)
+
+```text
+check once again and after that update to the main folder in git hub also add the propt used in this sessions
+```

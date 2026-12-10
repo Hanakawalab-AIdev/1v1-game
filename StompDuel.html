@@ -3127,7 +3127,9 @@
         return;
       }
       const s = this.session;
-      if (s && s.tut && s.tut.done && navOf(code) === 'ok' && !repeat) {
+      // Finished tutorial: Enter leaves. A key that is also a game control (controller A = jump,
+      // or a jump/dodge key rebound to Space/Enter) keeps playing instead of quitting by surprise.
+      if (s && s.tut && s.tut.done && navOf(code) === 'ok' && !repeat && !this.isGameControl(code)) {
         this.hooks.sfx('select');
         this.quitToMenu();
         return;
@@ -3139,6 +3141,13 @@
     this.keys[code] = true;
     if (top === 'join' && this.joinScreenKey(code, repeat)) return;
     this.menuKey(code, repeat);
+  };
+
+  // True when `code` moves, jumps or dodges for either player (keyboard binding, controller, touch).
+  P.isGameControl = function (code) {
+    if (isVirtual(code)) return true;
+    const k = this.settings.keys;
+    return ACTIONS.some((a) => k.p1[a] === code || k.p2[a] === code);
   };
 
   P.keyUp = function (code) {

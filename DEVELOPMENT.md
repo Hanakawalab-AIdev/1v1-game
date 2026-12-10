@@ -160,8 +160,10 @@ See README.md for the player-facing description. Implemented:
 
 ## 7. Tests
 
-**QA bug-fix pass (2026-12-11): `node tests/run-tests.js` → 97 passed, 0 failed** (3 new in `tests/bugfix-tests.js`,
-see section 9). The pickup regression test was confirmed to fail with the fix removed.
+**QA bug-fix pass (2026-12-11): `node tests/run-tests.js` → 98 passed, 0 failed** (4 new in `tests/bugfix-tests.js`,
+see section 9). The pickup and tutorial regression tests were confirmed to fail with their fixes removed.
+Second check (same day): all 5 stages run at 60 ticks/s in real time in the browser with no console errors; title →
+Local 1v1 → stage → match → pause driven by real key presses; match end → results → Rematch · Swap Sides.
 **v1.2 (2026-12-11): `node tests/run-tests.js` → 94 passed, 0 failed.** New in `tests/v12-tests.js` (+1 in
 net-tests): Classic has no extras; dash distance/cooldown/air limit; dash evades a stomp; item timing and centre
 spots on all stages; grab / tie / blinking can't grab; speed, high-jump, expiry, lost on stomp; shield blocks one
@@ -242,6 +244,8 @@ window (the QA pane was hidden, so frames were throttled and ticks were driven m
 - 2026-12-11: Strategic update v1.2 on `feature/strategic-update` (see 4c and the M9 checklist). Fixed
   along the way: the AI's internal stage clone missed the new platform fields (AI stopped scoring). 94 tests.
 - 2026-12-11: QA bug-fix pass (section 9): 3 bugs + 1 documentation error fixed, 3 regression tests. 97 tests.
+- 2026-12-11: Second QA check: deeper fuzz found bug 5 (finished tutorial quit on controller jump). 98 tests.
+  Merged `feature/strategic-update` into `main`.
 
 ## 9. Bug log
 
@@ -255,6 +259,7 @@ bindings — and browser checks).
 | 2 | Touch / mouse users stuck on the last How to Play page | Tap the How to Play screen: pages turn, but on the last page a tap does nothing; there is no on-screen Back and phones have no Esc | `main.js` sent "→" for a tap, which does nothing on the last page | A tap sends "ok" (turns the page; on the last page returns to the menu) | Browser: 5 synthetic touch taps → pages 2–5, then Main menu; controller test for "ok" |
 | 3 | "MATCH POINT" text unreadable in best-of matches / Chaos | Best of 3, both at 4 points: the round pips and the Chaos tag are drawn over the two labels | Labels at x = ±62, y = 68 shared space with the pips (y = 64) and the centred rule tag | Labels moved under each player's name (x = ±128) | Browser zoom screenshot before / after |
 | 4 | Docs wrong about the dodge's stomp-proof window | Docs: "evasive after its first 2 ticks"; `core.js` comment: "8 ticks" | Actual rule: ticks 1–7 of the 10-tick dash | Docs and comment corrected (no gameplay change) | `bugfix-tests.js` pins the window `1111111000` |
+| 5 | Finished tutorial quits when a controller player jumps | Finish the tutorial, press controller A (jump) — or Space if jump is bound to Space — and the game returns to the menu | "Press Enter to finish" accepted every "ok" key, and controller A / a rebound Space are both "ok" and jump | Only an "ok" key that is not a game control (move/jump/dodge, controller, touch) finishes; Enter still does | Found by a second fuzz run (300 sessions, all modes/rules/stages, 274 finished matches); `bugfix-tests.js` (fails without the fix); browser check |
 
 Checked and not changed: Escape/blur pausing and key release, held keys across screen changes, rematch /
 swap / change-stage flows, tutorial restart, all sound names exist and play without errors, all translated

@@ -45,6 +45,31 @@ module.exports = function (SG, { test, assert, eq, I }) {
     eq(seq.join(''), '1111111000');
   });
 
+  // BUG-5: after finishing the tutorial, controller A (= jump) or a jump key rebound to Space quit to
+  // the menu, because those are also "ok" in menus. Only a key that is not a game control leaves.
+  test('bugfix: finished tutorial is left with Enter, not with a jump button', () => {
+    const done = (setup) => {
+      const g = new SG.Game({ load: () => null });
+      if (setup) setup(g);
+      g.startTutorial();
+      for (let i = 0; i < 200; i++) g.tick();
+      g.session.tut.done = true;
+      g.session.tut.step = SG.TUTORIAL.length;
+      return g;
+    };
+    let g = done();
+    g.keyDown('Pad0A', false);
+    eq(g.top(), 'play', 'controller A jumps');
+    g.tick();
+    assert(g.session.world.players[0].vy < 0, 'and the jump happened');
+    g = done((x) => { x.settings.keys.p1.jump = 'Space'; });
+    g.keyDown('Space', false);
+    eq(g.top(), 'play', 'Space bound to jump');
+    g = done();
+    g.keyDown('Enter', false);
+    eq(g.top(), 'main', 'Enter finishes');
+  });
+
   // BUG-2: the How to Play screen is left with "ok" on its last page (touch screens send "ok" for a tap).
   test('bugfix: "ok" on the last How to Play page returns to the menu', () => {
     const g = new SG.Game({ load: () => null });

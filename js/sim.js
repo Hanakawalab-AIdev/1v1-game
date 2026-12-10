@@ -104,12 +104,17 @@
   };
 
   // Where pickups appear: the centre line of the stage (equally far from both spawns), on the
-  // ground or on a fixed platform that spans the centre.
+  // ground or on a fixed platform that spans the centre. Platforms that a stage event removes
+  // (cave-in / high tide) are skipped, so a pickup is never left hanging in mid-air.
   SG.itemSpots = function (stage) {
     const S = R.ITEM_SIZE;
     const cx = stage.width / 2 - S / 2;
     const spots = [{ x: cx, y: stage.groundY - S - 14 }];
-    for (const pl of stage.platforms) {
+    const e = stage.def && stage.def.event;
+    const dropped = e && e.kind === 'drop' ? e.platforms : [];
+    for (let i = 0; i < stage.platforms.length; i++) {
+      const pl = stage.platforms[i];
+      if (dropped.includes(i)) continue;
       if (pl.move || pl.baseX > stage.width / 2 - 20 || pl.baseX + pl.baseW < stage.width / 2 + 20) continue;
       spots.push({ x: cx, y: pl.baseY - S - 14 });
     }

@@ -81,7 +81,7 @@ See README.md for the player-facing description. Implemented:
 - [x] Rules: **Standard** (default) = stomps + dodge-dash + power-ups + stage events; **Classic** = exact
       Day 1 rules; **Chaos** = Standard + Low Gravity / Shrinking Platforms / Turbo Speed (never default).
 - [x] Dodge-dash (P1 S, P2 ↓, pad X/Y, touch ≫): 10 ticks × 7.5 px, cooldown 75 ticks, one air dash per
-      jump, evasive after its first 2 ticks (a stomp passes through), HUD cooldown bar.
+      jump, cannot be stomped during ticks 1–7 of the 10-tick dash (the last 3 are vulnerable), HUD cooldown bar.
 - [x] Power-ups (Speed ×1.25, Shield blocks one stomp, High Jump) on the centre line only, 1.5 s sparkle
       warning, same-tick tie destroys it, blinking (just respawned/shielded) fighters can't take it.
 - [x] Stage events, all announced 2 s early with a banner + sign on the target: Meadow gusts, Docks high
@@ -153,9 +153,15 @@ See README.md for the player-facing description. Implemented:
 - Cosmetics and unlock progress are stored per browser (localStorage); online they are shown only locally.
 - Swap sides is offline only (online, the host is always P1).
 - The tutorial uses keyboard key names in its text; controller/touch players see the keyboard names.
+- Crystal Cavern: a power-up on the top platform is partly behind the (translucent) score panel; it stays
+  visible and reachable. A fighter standing up there was already partly behind the panel before v1.2.
+- Ctrl and Alt cannot be bound as game keys: key presses with Ctrl/Alt held are left to the browser so its
+  shortcuts keep working (also why they are never captured on the Controls screen).
 
 ## 7. Tests
 
+**QA bug-fix pass (2026-12-11): `node tests/run-tests.js` → 97 passed, 0 failed** (3 new in `tests/bugfix-tests.js`,
+see section 9). The pickup regression test was confirmed to fail with the fix removed.
 **v1.2 (2026-12-11): `node tests/run-tests.js` → 94 passed, 0 failed.** New in `tests/v12-tests.js` (+1 in
 net-tests): Classic has no extras; dash distance/cooldown/air limit; dash evades a stomp; item timing and centre
 spots on all stages; grab / tie / blinking can't grab; speed, high-jump, expiry, lost on stomp; shield blocks one
@@ -235,3 +241,21 @@ window (the QA pane was hidden, so frames were throttled and ticks were driven m
   real click in the browser: the Windows clipboard held the link. 71 tests.
 - 2026-12-11: Strategic update v1.2 on `feature/strategic-update` (see 4c and the M9 checklist). Fixed
   along the way: the AI's internal stage clone missed the new platform fields (AI stopped scoring). 94 tests.
+- 2026-12-11: QA bug-fix pass (section 9): 3 bugs + 1 documentation error fixed, 3 regression tests. 97 tests.
+
+## 9. Bug log
+
+Found in the QA pass of 2026-12-11 (code review of sim/game/main/render, a controller fuzz run of
+~1.6 M ticks with random menu choices and play input — no exceptions, invalid screens or duplicate key
+bindings — and browser checks).
+
+| # | Bug | Reproduction | Cause | Fix | Verified |
+|---|---|---|---|---|---|
+| 1 | Power-up left floating in mid-air on Crystal Cavern | Standard rules, Cavern, idle 15 s: at tick 900 the cave-in removes the centre ledge while the live Speed power-up rests on it | `SG.itemSpots` allowed the centre ledge, which the cave-in event removes | Skip platforms targeted by a `drop` event (Cavern now uses the ground and top platform) | `bugfix-tests.js` (fails without the fix); browser screenshot at the cave-in |
+| 2 | Touch / mouse users stuck on the last How to Play page | Tap the How to Play screen: pages turn, but on the last page a tap does nothing; there is no on-screen Back and phones have no Esc | `main.js` sent "→" for a tap, which does nothing on the last page | A tap sends "ok" (turns the page; on the last page returns to the menu) | Browser: 5 synthetic touch taps → pages 2–5, then Main menu; controller test for "ok" |
+| 3 | "MATCH POINT" text unreadable in best-of matches / Chaos | Best of 3, both at 4 points: the round pips and the Chaos tag are drawn over the two labels | Labels at x = ±62, y = 68 shared space with the pips (y = 64) and the centred rule tag | Labels moved under each player's name (x = ±128) | Browser zoom screenshot before / after |
+| 4 | Docs wrong about the dodge's stomp-proof window | Docs: "evasive after its first 2 ticks"; `core.js` comment: "8 ticks" | Actual rule: ticks 1–7 of the 10-tick dash | Docs and comment corrected (no gameplay change) | `bugfix-tests.js` pins the window `1111111000` |
+
+Checked and not changed: Escape/blur pausing and key release, held keys across screen changes, rematch /
+swap / change-stage flows, tutorial restart, all sound names exist and play without errors, all translated
+strings exist in both languages, settings screen fits, reduced effects suppress flashes, shake setting.

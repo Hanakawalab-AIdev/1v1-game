@@ -377,7 +377,8 @@
     const top = game.top();
     const r = hit(pt);
     if (top === 'title' || top === 'credits') return game.menuKey('Enter', false);
-    if (top === 'howto') return game.menuKey('ArrowRight', false);
+    // 'ok' turns the page, and on the last page returns to the menu (a touch screen has no Esc key)
+    if (top === 'howto') return game.menuKey('Enter', false);
     if (!r) return;
     if (r.action === 'prev') game.menuKey('ArrowLeft', false);
     else if (r.action === 'next') game.menuKey('ArrowRight', false);

@@ -54,7 +54,8 @@
   SG.R = Object.freeze({
     DASH_TICKS: 10,           // dodge-dash length
     DASH_SPEED: 7.5,          // px/tick while dashing (air dash also pauses gravity)
-    DASH_EVADE: 2,            // dashing players cannot be stomped while more than this many dash ticks remain (8 ticks)
+    DASH_EVADE: 2,            // a dash cannot be stomped while more than this many dash ticks remain:
+                              // ticks 1–7 of the 10-tick dash (the last 3 ticks are vulnerable)
     DASH_COOLDOWN: 75,        // 1.25 s between dashes, plus one air dash per jump
     ITEM_FIRST: 480,          // first pickup appears 8 s into a round…
     ITEM_GAP: 600,            // …and 10 s after the previous one is gone
@@ -922,12 +923,17 @@
   };
 
   // Where pickups appear: the centre line of the stage (equally far from both spawns), on the
-  // ground or on a fixed platform that spans the centre.
+  // ground or on a fixed platform that spans the centre. Platforms that a stage event removes
+  // (cave-in / high tide) are skipped, so a pickup is never left hanging in mid-air.
   SG.itemSpots = function (stage) {
     const S = R.ITEM_SIZE;
     const cx = stage.width / 2 - S / 2;
     const spots = [{ x: cx, y: stage.groundY - S - 14 }];
-    for (const pl of stage.platforms) {
+    const e = stage.def && stage.def.event;
+    const dropped = e && e.kind === 'drop' ? e.platforms : [];
+    for (let i = 0; i < stage.platforms.length; i++) {
+      const pl = stage.platforms[i];
+      if (dropped.includes(i)) continue;
       if (pl.move || pl.baseX > stage.width / 2 - 20 || pl.baseX + pl.baseW < stage.width / 2 + 20) continue;
       spots.push({ x: cx, y: pl.baseY - S - 14 });
     }
@@ -5177,7 +5183,8 @@
       if (!practice && opts.winScore > 1 && p.score === opts.winScore - 1 && world.phase === 'playing' && !world.suddenDeath) {
         const pulse = 0.7 + 0.3 * Math.sin(time * 0.2);
         ctx.globalAlpha = pulse;
-        SG.text(ctx, t('matchPoint'), sx, 68, { size: 11, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+        // under the player's name: clear of the round pips and the rule tag in the centre
+        SG.text(ctx, t('matchPoint'), VW / 2 + side * 128, 68, { size: 11, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
         ctx.globalAlpha = 1;
       }
     }
@@ -6436,7 +6443,8 @@
     const top = game.top();
     const r = hit(pt);
     if (top === 'title' || top === 'credits') return game.menuKey('Enter', false);
-    if (top === 'howto') return game.menuKey('ArrowRight', false);
+    // 'ok' turns the page, and on the last page returns to the menu (a touch screen has no Esc key)
+    if (top === 'howto') return game.menuKey('Enter', false);
     if (!r) return;
     if (r.action === 'prev') game.menuKey('ArrowLeft', false);
     else if (r.action === 'next') game.menuKey('ArrowRight', false);

@@ -909,3 +909,29 @@ Make the selected changes directly in the existing project, test the gameplay, v
 
 In your final report, summarize the changes, tests actually performed, and any remaining limitations. Preserve the existing game wherever possible, and do not claim a feature is tested unless you verified it.
 ```
+
+## 11. QA bug-fix pass (2026-12-11)
+
+```text
+Act as a senior game developer and QA engineer. Inspect the existing Stomp Duel project, find and fix its bugs, and verify the fixes.
+
+Stomp Duel is a local 1v1 platform fighter where two players share a keyboard and score by stomping on each other. Preserve the game’s existing design, features, controls, and competitive rules unless a specific bug requires a change.
+
+BUG-FIX WORKFLOW
+
+1. Inspect the project structure, documentation, recent changes, and relevant source files before editing. Understand how the game runs, how its physics and collisions work, and how its menus, settings, and game modes connect.
+2. Look for reproducible bugs and likely failure points, including:
+   - Player movement, jumping, landing, stomping, collisions, scoring, and respawning.
+   - Keyboard input, simultaneous key presses, and behavior when the game loses focus.
+   - Round starts, countdowns, match endings, rematches, pauses, and returning to the menu.
+   - Menu buttons, settings, audio, stages, AI, and other implemented modes.
+   - Asset loading, offline operation, resizing, and launching the game as documented.
+3. Reproduce each bug before fixing it when possible. Record the steps and observed behavior so the cause is clear.
+4. Fix the underlying cause with the smallest reasonable change. Preserve working features and fair, consistent physics. Do not rewrite unrelated systems or add new gameplay features as part of the bug-fix work.
+5. Add or update a regression check for each fix where the project’s existing test setup supports it. Run the relevant tests and verify the affected game behavior. Do not claim a test passed unless it was actually run.
+6. Review the changes for unintended effects and update bug or development documentation if the project has a place for it.
+
+If a suspected issue cannot be reproduced, describe the evidence and your reasoning before deciding whether to change code. If the project has no automated tests, use the available manual checks and clearly report what you checked and what remains unverified.
+
+In your final report, list each confirmed bug, its cause, the fix, and how you verified it. Also mention any suspected issues that remain unresolved and any limitations in testing.
+```

@@ -34,7 +34,8 @@
   SG.R = Object.freeze({
     DASH_TICKS: 10,           // dodge-dash length
     DASH_SPEED: 7.5,          // px/tick while dashing (air dash also pauses gravity)
-    DASH_EVADE: 2,            // dashing players cannot be stomped while more than this many dash ticks remain (8 ticks)
+    DASH_EVADE: 2,            // a dash cannot be stomped while more than this many dash ticks remain:
+                              // ticks 1–7 of the 10-tick dash (the last 3 ticks are vulnerable)
     DASH_COOLDOWN: 75,        // 1.25 s between dashes, plus one air dash per jump
     ITEM_FIRST: 480,          // first pickup appears 8 s into a round…
     ITEM_GAP: 600,            // …and 10 s after the previous one is gone

@@ -526,6 +526,7 @@ test('practice dummy never jumps', () => {
 if (SG.Game) require('./game-tests.js')(SG, { test, assert, eq, near, I });
 if (SG.Game && SG.NET) require('./net-tests.js')(SG, { test, assert, eq, near, I });
 if (SG.Game) require('./v12-tests.js')(SG, { test, assert, eq, near, I });
+if (SG.Game) require('./bugfix-tests.js')(SG, { test, assert, eq, near, I });
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failures.length) {

@@ -816,7 +816,8 @@
       if (!practice && opts.winScore > 1 && p.score === opts.winScore - 1 && world.phase === 'playing' && !world.suddenDeath) {
         const pulse = 0.7 + 0.3 * Math.sin(time * 0.2);
         ctx.globalAlpha = pulse;
-        SG.text(ctx, t('matchPoint'), sx, 68, { size: 11, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+        // under the player's name: clear of the round pips and the rule tag in the centre
+        SG.text(ctx, t('matchPoint'), VW / 2 + side * 128, 68, { size: 11, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
         ctx.globalAlpha = 1;
       }
     }

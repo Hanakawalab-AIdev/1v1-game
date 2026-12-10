@@ -42,7 +42,7 @@ module.exports = function (SG, { test, assert, eq, I }) {
 
   test('controller: defaults keep Day 1 controls and rules', () => {
     const { g } = make();
-    eq(JSON.stringify(g.settings.keys), JSON.stringify({ p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW' }, p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp' } }));
+    eq(JSON.stringify(g.settings.keys), JSON.stringify({ p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW', dodge: 'KeyS' }, p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', dodge: 'ArrowDown' } }));
     startVersus(g);
     eq(g.session.world.opts.winScore, 5);
     eq(g.session.world.stage.id, 'meadow');
@@ -270,7 +270,7 @@ module.exports = function (SG, { test, assert, eq, I }) {
     g.cursor.main = mainIndex(g, 'howto'); press(g, 'Enter');
     eq(g.top(), 'howto');
     press(g, 'ArrowRight'); press(g, 'ArrowRight'); press(g, 'ArrowRight');
-    eq(g.howPage, 2);
+    eq(g.howPage, 3);
     press(g, 'Escape');
     eq(g.top(), 'main');
     g.cursor.main = mainIndex(g, 'credits'); press(g, 'Enter');
@@ -281,7 +281,7 @@ module.exports = function (SG, { test, assert, eq, I }) {
 
   test('controller: every menu item on every screen is actionable', () => {
     const { g } = make();
-    const screens = ['main', 'setup', 'settings', 'controls', 'pause', 'results'];
+    const screens = ['main', 'setup', 'settings', 'controls', 'customize', 'pause', 'results'];
     for (const mode of ['versus', 'cpu', 'practice']) {
       g.settings.setup.mode = mode;
       for (const s of screens) {

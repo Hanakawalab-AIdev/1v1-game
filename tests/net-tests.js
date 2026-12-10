@@ -136,9 +136,11 @@ module.exports = function (SG, { test, assert, eq }) {
   });
 
   test('net: input packing round-trips and online rules are sanitized', () => {
-    for (let b = 0; b < 16; b++) eq(SG.packInput(SG.unpackInput(b)), b);
+    for (let b = 0; b < 32; b++) eq(SG.packInput(SG.unpackInput(b)), b);
     const o = SG.sanitizeOnlineOpts({ stageId: 'nope', winScore: 99, bestOf: 4, timeLimit: 61, cpuLevel: 5 });
-    eq(JSON.stringify(o), JSON.stringify({ stageId: 'meadow', mode: 'online', winScore: 5, bestOf: 1, timeLimit: 0, cpuLevel: null }));
+    eq(JSON.stringify(o), JSON.stringify({ stageId: 'meadow', mode: 'online', winScore: 5, bestOf: 1, timeLimit: 0, cpuLevel: null, rules: 'standard', chaos: 'lowgrav' }));
+    eq(SG.sanitizeOnlineOpts({ rules: 'chaos', chaos: 'turbo' }).chaos, 'turbo');
+    eq(SG.sanitizeOnlineOpts({ rules: 'weird' }).rules, 'standard');
     assert(SG.validRoomCode('0042') && !SG.validRoomCode('42') && !SG.validRoomCode('12a4') && !SG.validRoomCode(1234), 'codes');
   });
 
@@ -178,6 +180,31 @@ module.exports = function (SG, { test, assert, eq }) {
     const [p1, p2] = p.room.world.players;
     assert(p1.x > p.room.world.stage.spawns[0] || p1.score + p2.score > 0, 'P1 moved (input from device A)');
     assert(p.room.world.stage.spawns[1] - p2.x > 0 || p1.score + p2.score > 0, 'P2 moved (input from device B)');
+  });
+
+  test('online: dodge presses (Standard rules) reach the server once each and stay in lockstep', () => {
+    const p = onlinePair(40);
+    eq(p.room.opts.rules, 'standard');
+    run(p.net, [p.A, p.B], C.COUNTDOWN_TICKS + 10);
+    p.B.keyDown('ArrowDown', false);
+    run(p.net, [p.A, p.B], 2);
+    p.B.keyUp('ArrowDown');
+    run(p.net, [p.A, p.B], 90);
+    p.A.keyDown('KeyS', false);
+    run(p.net, [p.A, p.B], 2);
+    p.A.keyUp('KeyS');
+    run(p.net, [p.A, p.B], 60);
+    settle(p);
+    let dashes = [0, 0];
+    const w = SG.createWorld(p.room.opts);
+    for (const f of p.A.session.online.history) {
+      SG.stepWorld(w, [SG.unpackInput(f.a[0]), SG.unpackInput(f.a[1])]);
+      for (const ev of w.events) if (ev.type === 'dash') dashes[ev.who]++;
+    }
+    eq(dashes.join(','), '1,1', 'one dash each');
+    const server = SG.hashWorld(p.room.world);
+    eq(SG.hashWorld(p.A.session.world), server);
+    eq(SG.hashWorld(p.B.session.world), server);
   });
 
   test('online: a jump press is applied exactly once, even with network delay', () => {
@@ -431,8 +458,8 @@ module.exports = function (SG, { test, assert, eq }) {
     const { g } = makeGame(null);
     g.startMatch(1);
     const shared = g.touchButtons();
-    eq(shared.filter((b) => b.who === 0).length, 3, 'P1 cluster');
-    eq(shared.filter((b) => b.who === 1).length, 3, 'P2 cluster on a shared screen');
+    eq(shared.filter((b) => b.who === 0).length, 4, 'P1 cluster (left, right, jump, dodge)');
+    eq(shared.filter((b) => b.who === 1).length, 4, 'P2 cluster on a shared screen');
     for (const b of shared) {
       assert(b.x - b.r >= 0 && b.x + b.r <= C.VIEW_W && b.y + b.r <= C.VIEW_H, 'on screen ' + b.code);
       eq(SG.touchHit(shared, b.x + b.r * 0.5, b.y).code, b.code, 'hit ' + b.code);

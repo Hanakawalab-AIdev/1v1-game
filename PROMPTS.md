@@ -850,3 +850,62 @@ Merge into main
 ```text
 give the option of copying link while creating the room
 ```
+
+## 10. Strategic update (2026-12-11)
+
+```text
+Improve the existing Stomp Duel game to make matches more strategic, challenging, replayable, and visually polished.
+
+Stomp Duel is a local 1v1 platform fighter where two players share a keyboard and score by stomping on each other. The stomp mechanic is already implemented. Keep it as the main way to score, and build more variety around it without changing the game’s identity.
+
+Before editing, inspect the existing project and identify its current features, controls, art, physics, and architecture. Work within the existing project. Preserve working features, default controls, fair collision rules, and competitive balance.
+
+GAMEPLAY
+
+Add a carefully chosen set of features that create meaningful decisions during matches:
+
+- Give arenas distinct stage events, such as a moving platform, brief wind gust, or platform that temporarily drops. Clearly signal each event and apply the same conditions to both players.
+- Add occasional, visible pickups with modest temporary effects, such as a speed boost, one-hit shield, or jump boost. Balance them so they don’t make stomps unavoidable or give either player an unfair advantage.
+- Consider adding a limited defensive move, such as an air dodge or quick sidestep, with a cooldown. Use controls that fit the existing setup and give both players equal access.
+- Make stages feel different through layouts and tactics, while keeping competitive arenas symmetrical and hazards fair.
+- Support optional match rules such as a timer, best-of-three rounds, or a configurable score limit. Keep the default match quick to start.
+- Add clear scoring feedback for combos or skillful plays. Keep any score bonuses modest so player skill and stomps remain central.
+
+MORE REASONS TO PLAY
+
+- Add a short interactive tutorial and a practice mode where players can learn movement, timing, and defensive moves without affecting match records.
+- Add optional “Chaos” rules, such as low gravity, shrinking platforms, or faster movement. Keep these rules separate from the standard competitive mode.
+- Add cosmetic unlocks earned through play, such as character colors, stomp effects, victory poses, or announcer lines. Unlocks must not affect competitive balance.
+- After each match, show a concise recap with highlights such as the closest round, longest survival, or comeback. Only include highlights that can be supported by actual match data.
+- Offer a quick rematch flow, with an option to switch player sides between matches.
+
+GRAPHICS AND PRESENTATION
+
+Give the game a cohesive visual identity:
+
+- Improve the Red and Blue character designs while keeping them easy to tell apart during fast action.
+- Add clear animations for running, jumping, falling, landing, being stomped, respawning, victory, and defeat. Visual animation must not change collision hitboxes.
+- Give each arena a distinct theme and atmosphere, such as a stormy rooftop, toybox arena, or neon tournament stage. Keep competitive layouts fair and readable.
+- Add concise visual effects for jumps, landings, stomps, pickups, points, and round wins. Effects must not obscure gameplay.
+- Refresh the menus and HUD to match the game’s art style. Keep scores, countdowns, controls, and match status easy to read.
+- Use a consistent palette, typography, and icon style.
+- Keep effects lightweight and provide options to reduce or disable screen shake and intense effects.
+
+FAIRNESS AND ACCESSIBILITY
+
+- Preserve fixed-timestep physics, equal rules for both players, symmetrical competitive stages, and existing default controls.
+- Signal hazards and events early enough for both players to react.
+- Prevent pickups and events from unfairly favoring a starting position or respawning player.
+- Explain new mechanics briefly in the controls screen or with a first-use hint.
+- Include useful accessibility options, such as remappable controls, colorblind-friendly player outlines, and adjustable visual effects.
+- Use assets that work offline. Do not rely on broken external links or unavailable services.
+- Do not leave placeholder graphics, unfinished buttons, or nonfunctional features.
+
+SCOPE AND WORKFLOW
+
+Inspect the implementation before editing. Choose features that fit the existing architecture and can be completed and tested. Keep the standard match easy to understand; optional modes and modifiers must not complicate the default experience.
+
+Make the selected changes directly in the existing project, test the gameplay, visuals, controls, and match flow, and update the development checklist if one exists.
+
+In your final report, summarize the changes, tests actually performed, and any remaining limitations. Preserve the existing game wherever possible, and do not claim a feature is tested unless you verified it.
+```

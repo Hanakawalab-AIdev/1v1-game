@@ -49,7 +49,40 @@
     VIEW_H: 400,
   });
 
-  SG.NO_INPUT = Object.freeze({ left: false, right: false, jumpHeld: false, jumpPressed: false });
+  // ===== Standard / Chaos rule values (v1.2). Classic rules never read these. =====
+  // All timings are in ticks (60 per second). Everything here applies identically to both players.
+  SG.R = Object.freeze({
+    DASH_TICKS: 10,           // dodge-dash length
+    DASH_SPEED: 7.5,          // px/tick while dashing (air dash also pauses gravity)
+    DASH_EVADE: 2,            // dashing players cannot be stomped while more than this many dash ticks remain (8 ticks)
+    DASH_COOLDOWN: 75,        // 1.25 s between dashes, plus one air dash per jump
+    ITEM_FIRST: 480,          // first pickup appears 8 s into a round…
+    ITEM_GAP: 600,            // …and 10 s after the previous one is gone
+    ITEM_WARN: 90,            // 1.5 s sparkle before it can be collected
+    ITEM_LIFE: 600,           // a pickup disappears after 10 s
+    ITEM_SIZE: 22,
+    EFFECT_TICKS: 360,        // speed / jump boost: 6 s
+    SHIELD_TICKS: 600,        // shield: 10 s or until it blocks one stomp
+    SPEED_MULT: 1.25,         // 4 → 5 px/tick
+    JUMP_BOOST: 13.5,         // 12 → 13.5 (≈ 27 % higher)
+    SHIELD_INVULN: 45,        // after a shield blocks a stomp
+    EVENT_FIRST: 900,         // first stage event 15 s into a round…
+    EVENT_GAP: 1200,          // …then every 20 s
+    EVENT_WARN: 120,          // 2 s warning before every event
+    WIND: 1.4,                // px/tick gust push
+    ZAP_STUN: 36,
+    ZAP_BOUNCE: 9,
+    BASS_HOP: 9,
+    LAUNCH_TICKS: 14,         // event launches are not cut short by releasing jump
+    LOWGRAV: 0.38,            // Chaos
+    LOWGRAV_FALL: 10,
+    TURBO_SPEED: 6,
+    SHRINK_MIN: 0.55,
+    SHRINK_TICKS: 3600,       // platforms reach minimum width after 60 s
+    COMBO_TICKS: 300,         // two stomps within 5 s without being stomped = DOUBLE
+  });
+
+  SG.NO_INPUT = Object.freeze({ left: false, right: false, jumpHeld: false, jumpPressed: false, dodgePressed: false });
 
   SG.clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
   SG.lerp = (a, b, t) => a + (b - a) * t;
@@ -185,7 +218,33 @@
         {
           title: 'Controls',
           lines: ['{p1}', '{p2}', 'Esc: pause      F1: debug info', 'Menus: arrow keys / WASD, Enter, Esc',
-            'Controllers: D-pad / stick move, A or B jump, Start pause', 'Touch screens: on-screen buttons in matches'],
+            'Controllers: D-pad / stick move, A or B jump, X / Y dodge, Start pause', 'Touch screens: on-screen buttons in matches'],
+        },
+        {
+          title: 'Dodge, Power-ups & Events',
+          lines: [
+            'DODGE-DASH (Standard / Chaos rules): a quick dash that slips',
+            'past stomps. 1.25 s cooldown, one air dash per jump.',
+            'POWER-UPS appear in the middle (sparkle first, then grab):',
+            'Speed ⚡ · Shield (blocks one stomp) · High Jump — 6–10 s.',
+            'Blinking fighters can\'t grab them; a tie destroys them.',
+            'STAGE EVENTS hit both players the same way and are',
+            'announced 2 s early: gusts, high tide, cave-ins, bass drops,',
+            'lightning. Classic rules = the original game, no extras.',
+          ],
+        },
+        {
+          title: 'Rules & Chaos',
+          lines: [
+            'Standard: stomps + dodge + power-ups + stage events.',
+            'Classic: exactly the Day 1 rules (no dodge, no extras).',
+            'Chaos (for fun, not competition): Standard plus one twist —',
+            'Low Gravity, Shrinking Platforms or Turbo Speed.',
+            'Call-outs (DOUBLE!, REVENGE!, DODGED!…) are just for show:',
+            'only stomps score points.',
+            'Customize: colours, stomp effects and victory poses unlock',
+            'as you play. They never change gameplay.',
+          ],
         },
         {
           title: 'Tips',
@@ -214,8 +273,8 @@
         '',
         'Thanks for playing!',
       ],
-      p1Line: 'P1 (Red ▲):  {0} / {1} move    {2} jump',
-      p2Line: 'P2 (Blue ●):  {0} / {1} move    {2} jump',
+      p1Line: 'P1 (Red ▲):  {0} / {1} move    {2} jump    {3} dodge',
+      p2Line: 'P2 (Blue ●):  {0} / {1} move    {2} jump    {3} dodge',
       tapStart: 'Tap to start',
       // devices
       padOn: 'Controller {0} connected',
@@ -259,6 +318,88 @@
       youWin: 'YOU WIN!',
       youLose: 'YOU LOSE',
       onlineTag: 'ONLINE',
+      // v1.2 — rules, dodge, pickups, events
+      tutorial: 'Tutorial',
+      customize: 'Customize',
+      rules: 'Rules',
+      rules_standard: 'Standard',
+      rules_classic: 'Classic (Day 1)',
+      rules_chaos: 'Chaos',
+      chaosRule: 'Chaos Rule',
+      chaos_lowgrav: 'Low Gravity',
+      chaos_shrink: 'Shrinking Platforms',
+      chaos_turbo: 'Turbo Speed',
+      chaosTag: 'CHAOS · {0}',
+      fxLevel: 'Visual Effects',
+      fxFull: 'Full',
+      fxReduced: 'Reduced',
+      outlines: 'High-Contrast Outlines',
+      dodge: 'Dodge',
+      rematchSwap: 'Rematch · Swap Sides',
+      unlocked: 'Unlocked: {0}',
+      tutorialTag: 'TUTORIAL',
+      evWarn: '{0} in {1}',
+      ev_wind: 'GUST',
+      ev_tide: 'HIGH TIDE',
+      ev_quake: 'CAVE-IN',
+      ev_bass: 'BASS DROP',
+      ev_zap: 'LIGHTNING',
+      tag_ev_wind: 'EVENT: GUSTS',
+      tag_ev_drop: 'EVENT: HIGH TIDE',
+      tag_ev_quake: 'EVENT: CAVE-INS',
+      tag_ev_bass: 'EVENT: BASS DROP',
+      tag_ev_zap: 'EVENT: LIGHTNING',
+      tutStep: 'TUTORIAL  {0}/{1}',
+      tut_move: 'Walk left and right with {0} / {1}',
+      tut_jump: 'Jump twice with {2} — hold it to jump higher',
+      tut_platform: 'Land on a platform (you can jump up through it)',
+      tut_dodge: 'Dodge-dash twice with {3} — it slips past stomps',
+      tut_stomp: 'Jump on the dummy\'s HEAD to score',
+      tut_item: 'Grab the power-up in the middle',
+      tutDone: 'Tutorial complete!',
+      tutFinish: 'Press Enter to finish   ·   Esc for the pause menu',
+      tutNice: 'NICE!',
+      hintTitle: 'NEW IN STANDARD RULES',
+      hintDodge: 'Dodge-dash:  P1 {0}   P2 {1}   — slip past a stomp (short cooldown)',
+      hintItems: 'Grab power-ups in the middle: speed, shield, high jump',
+      hintEvents: 'Stage events are announced 2 s early — watch the banner!',
+      call_double: 'DOUBLE!',
+      call_rampage: 'RAMPAGE!',
+      call_revenge: 'REVENGE!',
+      call_dive: 'HIGH DIVE!',
+      call_comeback: 'COMEBACK!',
+      call_dodge: 'DODGED!',
+      call_shield: 'BLOCKED!',
+      call_tie: 'TIE!',
+      item_speed: 'SPEED UP',
+      item_shield: 'SHIELD',
+      item_jump: 'HIGH JUMP',
+      both: 'Both',
+      recapLine: 'Stomps  {0} – {1}     Time  {2}',
+      hlComeback: 'Comeback: {0} came back from {1} points down',
+      hlClosest: 'Closest round: Round {0} ({1}–{2})',
+      hlSurvival: 'Longest survival: {0} — {1} s without being stomped',
+      hlStreak: 'Best streak: {0} stomped {1} times in a row',
+      hlLead: 'The lead changed hands {0} times',
+      hlDodges: 'Stomps dodged:  P1 {0} · P2 {1}',
+      hlBlocked: 'Stomps blocked by shields:  P1 {0} · P2 {1}',
+      hlRevenge: 'Revenge stomps:  P1 {0} · P2 {1}',
+      hlItems: 'Power-ups grabbed:  P1 {0} · P2 {1}',
+      hlNone: 'A quick one — no standout moments this time.',
+      cos_skin: 'Colours',
+      cos_fx: 'Stomp Effect',
+      cos_pose: 'Victory Pose',
+      lockedTitle: 'Still locked',
+      lockedLine: '🔒 {0} — {1} ({2}/{3})',
+      allUnlocked: 'Everything unlocked — nice!',
+      customizeHint: '↑↓ Select   ←→ Change   Esc Back      (cosmetic only — no effect on gameplay)',
+      ul_matches3: 'finish 3 matches',
+      ul_matches10: 'finish 10 matches',
+      ul_stomps40: 'land 40 stomps in matches',
+      ul_dodges15: 'dodge 15 stomps',
+      ul_beatCpu3: 'beat the CPU on Level 3 or higher',
+      ul_beatCpu5: 'beat the CPU on Level 5',
+      ul_tutorial: 'finish the tutorial',
     },
     ja: {
       subtitle: '1台のキーボードで遊ぶ 1v1 踏みつけバトル',
@@ -349,7 +490,33 @@
         {
           title: '操作',
           lines: ['{p1}', '{p2}', 'Esc：ポーズ      F1：デバッグ表示', 'メニュー：矢印キー / WASD、Enter、Esc',
-            'コントローラー：十字キー／スティック移動、A・B ジャンプ、Start ポーズ', 'タッチ画面：試合中に画面ボタンを表示'],
+            'コントローラー：十字キー／スティック移動、A・B ジャンプ、X・Y 回避、Start ポーズ', 'タッチ画面：試合中に画面ボタンを表示'],
+        },
+        {
+          title: '回避・パワーアップ・イベント',
+          lines: [
+            '回避ダッシュ（スタンダード／カオス）：素早く移動して踏みつけをかわす。',
+            'クールダウン1.25秒、空中では1ジャンプにつき1回。',
+            'パワーアップは中央に出現（光ってから取れるようになる）：',
+            'スピード・シールド（踏みつけを1回防ぐ）・ハイジャンプ — 6〜10秒。',
+            '点滅中は取れない。同時に触れると消える。',
+            'ステージイベントは両者に同じ条件で、2秒前に予告：',
+            '突風・満潮・落盤・ベースドロップ・落雷。',
+            'クラシックルール＝初期版と同じ（追加要素なし）。',
+          ],
+        },
+        {
+          title: 'ルールとカオス',
+          lines: [
+            'スタンダード：踏みつけ＋回避＋パワーアップ＋イベント。',
+            'クラシック：初期版とまったく同じルール。',
+            'カオス（お楽しみ用）：スタンダード＋ひとつの変化 —',
+            '低重力・足場が縮む・ターボ。',
+            '「ダブル！」「リベンジ！」などの表示は演出だけ。',
+            '点が入るのは踏みつけだけ。',
+            'カスタマイズ：カラー・踏みつけエフェクト・勝利ポーズは',
+            '遊ぶほどアンロック。ゲーム性には影響しません。',
+          ],
         },
         {
           title: 'コツ',
@@ -377,8 +544,8 @@
         '',
         '遊んでくれてありがとう！',
       ],
-      p1Line: 'P1（赤 ▲）：{0} / {1} 移動    {2} ジャンプ',
-      p2Line: 'P2（青 ●）：{0} / {1} 移動    {2} ジャンプ',
+      p1Line: 'P1（赤 ▲）：{0} / {1} 移動    {2} ジャンプ    {3} 回避',
+      p2Line: 'P2（青 ●）：{0} / {1} 移動    {2} ジャンプ    {3} 回避',
       tapStart: 'タップでスタート',
       padOn: 'コントローラー {0} を接続しました',
       padOff: 'コントローラー {0} が切断されました',
@@ -420,6 +587,87 @@
       youWin: 'あなたの勝ち！',
       youLose: 'あなたの負け',
       onlineTag: 'オンライン',
+      tutorial: 'チュートリアル',
+      customize: 'カスタマイズ',
+      rules: 'ルール',
+      rules_standard: 'スタンダード',
+      rules_classic: 'クラシック（初期版）',
+      rules_chaos: 'カオス',
+      chaosRule: 'カオスルール',
+      chaos_lowgrav: '低重力',
+      chaos_shrink: '足場が縮む',
+      chaos_turbo: 'ターボ',
+      chaosTag: 'カオス・{0}',
+      fxLevel: '演出エフェクト',
+      fxFull: 'フル',
+      fxReduced: 'ひかえめ',
+      outlines: 'くっきり輪郭',
+      dodge: '回避',
+      rematchSwap: '再戦・左右を入れ替え',
+      unlocked: 'アンロック：{0}',
+      tutorialTag: 'チュートリアル',
+      evWarn: '{0}まで {1}',
+      ev_wind: '突風',
+      ev_tide: '満潮',
+      ev_quake: '落盤',
+      ev_bass: 'ベースドロップ',
+      ev_zap: '落雷',
+      tag_ev_wind: 'イベント：突風',
+      tag_ev_drop: 'イベント：満潮',
+      tag_ev_quake: 'イベント：落盤',
+      tag_ev_bass: 'イベント：ベースドロップ',
+      tag_ev_zap: 'イベント：落雷',
+      tutStep: 'チュートリアル  {0}/{1}',
+      tut_move: '{0} / {1} で左右に歩こう',
+      tut_jump: '{2} で2回ジャンプ — 長押しで高く跳べる',
+      tut_platform: '足場に乗ろう（下からすり抜けられる）',
+      tut_dodge: '{3} で2回回避ダッシュ — 踏みつけをかわせる',
+      tut_stomp: 'ダミーの「頭」を踏んで1点取ろう',
+      tut_item: '中央のパワーアップを取ろう',
+      tutDone: 'チュートリアル完了！',
+      tutFinish: 'Enter で終了   ・   Esc でポーズメニュー',
+      tutNice: 'ナイス！',
+      hintTitle: 'スタンダードルールの新要素',
+      hintDodge: '回避ダッシュ：P1 {0}   P2 {1}   — 踏みつけをかわす（短いクールダウン）',
+      hintItems: '中央のパワーアップ：スピード・シールド・ハイジャンプ',
+      hintEvents: 'ステージイベントは2秒前に予告 — 表示に注目！',
+      call_double: 'ダブル！',
+      call_rampage: '連続踏み！',
+      call_revenge: 'リベンジ！',
+      call_dive: 'ハイダイブ！',
+      call_comeback: '追いついた！',
+      call_dodge: '回避！',
+      call_shield: 'ガード！',
+      call_tie: '相打ち！',
+      item_speed: 'スピードアップ',
+      item_shield: 'シールド',
+      item_jump: 'ハイジャンプ',
+      both: '両者',
+      recapLine: '踏みつけ  {0} – {1}     時間  {2}',
+      hlComeback: '逆転劇：{0} が {1} 点差から追い上げた',
+      hlClosest: '最も接戦のラウンド：ラウンド {0}（{1}–{2}）',
+      hlSurvival: '最長生存：{0} — {1} 秒間踏まれなかった',
+      hlStreak: '最大連続：{0} が {1} 回連続で踏んだ',
+      hlLead: 'リードが {0} 回入れ替わった',
+      hlDodges: '回避した踏みつけ：P1 {0}・P2 {1}',
+      hlBlocked: 'シールドで防いだ踏みつけ：P1 {0}・P2 {1}',
+      hlRevenge: 'リベンジ踏み：P1 {0}・P2 {1}',
+      hlItems: '取ったパワーアップ：P1 {0}・P2 {1}',
+      hlNone: 'あっという間の勝負でした。',
+      cos_skin: 'カラー',
+      cos_fx: '踏みつけエフェクト',
+      cos_pose: '勝利ポーズ',
+      lockedTitle: 'まだロック中',
+      lockedLine: '🔒 {0} — {1}（{2}/{3}）',
+      allUnlocked: 'すべてアンロック済み！',
+      customizeHint: '↑↓ 選択   ←→ 変更   Esc もどる      （見た目だけ・ゲームには影響しません）',
+      ul_matches3: '試合を3回終える',
+      ul_matches10: '試合を10回終える',
+      ul_stomps40: '試合で40回踏む',
+      ul_dodges15: '踏みつけを15回回避する',
+      ul_beatCpu3: 'レベル3以上の CPU に勝つ',
+      ul_beatCpu5: 'レベル5の CPU に勝つ',
+      ul_tutorial: 'チュートリアルを終える',
     },
   };
 
@@ -448,6 +696,13 @@
 //   axis x: platform travels `range` px away from its authored x (mirrored twin travels the other way)
 //   axis y: platform rises `range` px above its authored y and comes back
 //   Motion is a smoothstep ping-pong of the round tick counter → fully deterministic.
+//
+// event (Standard / Chaos rules only): a timed stage event, announced SG.R.EVENT_WARN ticks early.
+//   wind: a gust pushes everyone the same way (direction alternates every gust)
+//   drop: the listed platforms (built indices) vanish for `dur` ticks
+//   zap:  the listed platforms are electrified; anyone standing on them is bounced and stunned
+//   bass: a shockwave launches every grounded fighter upward
+// Targets are always mirrored pairs or centred platforms, so no side is favoured.
 (function (root) {
   'use strict';
   const SG = root.SG;
@@ -458,10 +713,10 @@
       theme: 'meadow',
       name: { en: 'Green Meadow', ja: 'みどりの草原' },
       desc: {
-        en: 'The original arena. Five fixed platforms, no surprises.',
-        ja: 'おなじみのステージ。動かない足場が5つ。',
+        en: 'The original arena. Five fixed platforms; gusts of wind sweep across it.',
+        ja: 'おなじみのステージ。動かない足場が5つ。ときどき突風が吹く。',
       },
-      tags: ['classic'],
+      tags: ['classic', 'ev_wind'],
       width: 800,
       groundY: 340,
       spawnX: 150,
@@ -470,16 +725,17 @@
         { x: 320, y: 190, w: 160 },
         { x: 120, y: 120, w: 120, mirror: true },
       ],
+      event: { kind: 'wind', dur: 180 },
     },
     {
       id: 'docks',
       theme: 'docks',
       name: { en: 'Sunset Docks', ja: '夕焼けの桟橋' },
       desc: {
-        en: 'Two rafts drift in and out. Time your jumps to the tide.',
-        ja: '2つのイカダが左右に行き来する。タイミングが勝負。',
+        en: 'Rafts drift in and out. At high tide the low docks go under.',
+        ja: 'イカダが左右に行き来する。満潮になると低い桟橋が沈む。',
       },
-      tags: ['moving'],
+      tags: ['moving', 'ev_drop'],
       width: 800,
       groundY: 340,
       spawnX: 150,
@@ -489,16 +745,17 @@
         { x: 340, y: 120, w: 120 },
         { x: 30, y: 140, w: 90, mirror: true },
       ],
+      event: { kind: 'drop', dur: 300, platforms: [0, 1], name: 'tide' },
     },
     {
       id: 'cavern',
       theme: 'cavern',
       name: { en: 'Crystal Cavern', ja: 'クリスタル洞窟' },
       desc: {
-        en: 'Twin lifts carry fighters up and down. Ride them to strike from above.',
-        ja: '上下に動くリフトに乗って、上から踏みつけよう。',
+        en: 'Twin lifts carry fighters up and down. Cave-ins drop the middle ledge.',
+        ja: '上下に動くリフト。落盤が起きると中央の足場が崩れる。',
       },
-      tags: ['moving'],
+      tags: ['moving', 'ev_quake'],
       width: 800,
       groundY: 340,
       spawnX: 150,
@@ -508,16 +765,17 @@
         { x: 200, y: 145, w: 100, mirror: true },
         { x: 360, y: 80, w: 80 },
       ],
+      event: { kind: 'drop', dur: 300, platforms: [2], name: 'quake' },
     },
     {
       id: 'neon',
       theme: 'neon',
       name: { en: 'Neon Rooftops', ja: 'ネオンの屋上' },
       desc: {
-        en: 'A wide scrolling skyline with sliding and rising platforms.',
-        ja: 'スクロールする広いステージ。横と縦に動く足場あり。',
+        en: 'A wide scrolling skyline. When the bass drops, everyone on the ground gets launched.',
+        ja: 'スクロールする広いステージ。ベースドロップで地上の全員が跳ね上がる。',
       },
-      tags: ['wide', 'moving'],
+      tags: ['wide', 'moving', 'ev_bass'],
       width: 1200,
       groundY: 340,
       spawnX: 280,
@@ -528,6 +786,27 @@
         { x: 550, y: 150, w: 100, move: { axis: 'y', range: 60, period: 240, phase: 0 } },
         { x: 50, y: 150, w: 110, mirror: true },
       ],
+      event: { kind: 'bass', dur: 40 },
+    },
+    {
+      id: 'storm',
+      theme: 'storm',
+      name: { en: 'Storm Tower', ja: '嵐のタワー' },
+      desc: {
+        en: 'A rain-soaked rooftop. Lightning strikes the two rod platforms — get off in time!',
+        ja: '雨の屋上。雷が2つの避雷針の足場に落ちる。早めに降りよう！',
+      },
+      tags: ['moving', 'ev_zap'],
+      width: 800,
+      groundY: 340,
+      spawnX: 150,
+      platforms: [
+        { x: 40, y: 268, w: 130, mirror: true },
+        { x: 230, y: 205, w: 100, mirror: true },
+        { x: 345, y: 130, w: 110 },
+        { x: 70, y: 160, w: 90, mirror: true, move: { axis: 'y', range: 50, period: 300, phase: 0 } },
+      ],
+      event: { kind: 'zap', dur: 50, platforms: [2, 3] },
     },
   ];
 
@@ -539,13 +818,22 @@
 // ---- js/sim.js
 // sim.js — deterministic match simulation. No DOM, no randomness, no wall-clock time.
 // Every call to stepWorld() advances exactly one 1/60 s tick from explicit per-player inputs.
-// Player physics and player-vs-player rules are identical to the Day 1 prototype;
-// the only additions are moving-platform carrying, rounds/timer and presentation events.
+//
+// Classic rules: player physics and player-vs-player rules are identical to the Day 1 prototype
+// (plus moving-platform carrying, rounds/timer and presentation events).
+// Standard / Chaos rules add, on top of that and identically for both players:
+//   dodge-dash, centred pickups, timed stage events (always announced in advance) and, for Chaos,
+//   one modifier (low gravity, shrinking platforms or turbo speed).
 (function (root) {
   'use strict';
   const SG = root.SG;
   const C = SG.C;
+  const R = SG.R;
   const clamp = SG.clamp;
+
+  SG.RULES = ['standard', 'classic', 'chaos'];
+  SG.CHAOS = ['lowgrav', 'shrink', 'turbo'];
+  SG.ITEM_KINDS = ['speed', 'shield', 'jump'];
 
   // ===== Stage / platforms =====
   function motionOffset(m, time) {
@@ -555,15 +843,19 @@
     return m.range * (tri * tri * (3 - 2 * tri)); // smoothstep ping-pong in [0, range]
   }
 
-  function placePlatform(pl, time) {
+  function placePlatform(pl, time, shrink) {
+    // Chaos "shrink": every platform narrows around its own centre (mirrored twins stay mirrored).
+    const w = shrink < 1 ? pl.baseW * shrink : pl.baseW;
+    const inset = (pl.baseW - w) / 2;
+    pl.w = w;
     if (!pl.move) {
-      pl.x = pl.baseX;
+      pl.x = pl.baseX + inset;
       pl.y = pl.baseY;
     } else if (pl.move.axis === 'x') {
-      pl.x = pl.baseX + pl.move.dir * motionOffset(pl.move, time);
+      pl.x = pl.baseX + inset + pl.move.dir * motionOffset(pl.move, time);
       pl.y = pl.baseY;
     } else {
-      pl.x = pl.baseX;
+      pl.x = pl.baseX + inset;
       pl.y = pl.baseY - motionOffset(pl.move, time);
     }
   }
@@ -582,7 +874,7 @@
             dir: src.move.axis === 'x' && mirrored ? -1 : 1,
           }
         : null;
-      platforms.push({ baseX: x, baseY: src.y, w: src.w, h: C.PLATFORM_H, move, x, y: src.y, prevX: x, prevY: src.y, dx: 0, dy: 0 });
+      platforms.push({ baseX: x, baseY: src.y, baseW: src.w, w: src.w, h: C.PLATFORM_H, move, x, y: src.y, prevX: x, prevY: src.y, dx: 0, dy: 0, off: false });
     };
     for (const p of def.platforms) {
       add(p, false);
@@ -596,6 +888,13 @@
       platforms,
       spawns: [def.spawnX, W - def.spawnX - C.PLAYER_W],
       scrolling: W > C.VIEW_W,
+      // rule parameters (Classic values; createWorld changes them for Standard / Chaos)
+      gravity: C.GRAVITY,
+      maxFall: C.MAX_FALL,
+      speed: C.MOVE_SPEED,
+      wind: 0,
+      shrink: 1,
+      dodge: false,
     };
     SG.resetPlatforms(stage, 0);
     return stage;
@@ -603,7 +902,7 @@
 
   SG.resetPlatforms = function (stage, time) {
     for (const pl of stage.platforms) {
-      placePlatform(pl, time);
+      placePlatform(pl, time, stage.shrink === undefined ? 1 : stage.shrink);
       pl.prevX = pl.x;
       pl.prevY = pl.y;
       pl.dx = 0;
@@ -612,13 +911,27 @@
   };
 
   SG.updatePlatforms = function (stage, time) {
+    const shrink = stage.shrink === undefined ? 1 : stage.shrink;
     for (const pl of stage.platforms) {
       pl.prevX = pl.x;
       pl.prevY = pl.y;
-      placePlatform(pl, time);
+      placePlatform(pl, time, shrink);
       pl.dx = pl.x - pl.prevX;
       pl.dy = pl.y - pl.prevY;
     }
+  };
+
+  // Where pickups appear: the centre line of the stage (equally far from both spawns), on the
+  // ground or on a fixed platform that spans the centre.
+  SG.itemSpots = function (stage) {
+    const S = R.ITEM_SIZE;
+    const cx = stage.width / 2 - S / 2;
+    const spots = [{ x: cx, y: stage.groundY - S - 14 }];
+    for (const pl of stage.platforms) {
+      if (pl.move || pl.baseX > stage.width / 2 - 20 || pl.baseX + pl.baseW < stage.width / 2 + 20) continue;
+      spots.push({ x: cx, y: pl.baseY - S - 14 });
+    }
+    return spots;
   };
 
   // ===== Players =====
@@ -634,12 +947,26 @@
     p.vx = 0;
     p.vy = 0;
     p.onGround = true;
-    p.facing = p.index === 0 ? 1 : -1;
+    p.facing = p.x + p.w / 2 < stage.width / 2 ? 1 : -1;
     p.coyote = C.COYOTE_TICKS;
     p.jumpBuffer = 0;
     p.riding = -1;
     p.prevBottom = p.y + p.h;
+    p.dash = 0;
+    p.dashDir = 0;
+    p.dashCd = 0;
+    p.airDash = false;
+    p.evaded = false;
+    p.stun = 0;
+    p.launch = 0;
+    p.effect = ''; // being stomped costs you your power-up
+    p.effectT = 0;
   };
+
+  const moveSpeed = (p, stage) => (stage.speed || C.MOVE_SPEED) * (p.effect === 'speed' ? R.SPEED_MULT : 1);
+  const jumpPower = (p) => (p.effect === 'jump' ? R.JUMP_BOOST : C.JUMP_POWER);
+  SG.moveSpeed = moveSpeed;
+  SG.jumpPower = jumpPower;
 
   // One player's movement: input → velocity → position → terrain. (Same order as Day 1.)
   SG.stepPlayer = function (p, input, stage, canAct, ev) {
@@ -648,29 +975,51 @@
     // Moving platform carry (before own movement, so a rider keeps their footing).
     if (p.riding >= 0) {
       const pl = stage.platforms[p.riding];
-      p.x += pl.dx;
-      p.y = pl.y - p.h;
+      if (pl.off) p.riding = -1; // the platform vanished under them: they fall
+      else {
+        p.x += pl.dx;
+        p.y = pl.y - p.h;
+      }
     }
     p.x = clamp(p.x, 0, stage.width - p.w);
     p.prevBottom = p.y + p.h;
 
+    const act = canAct && !(p.stun > 0);
+    const speed = moveSpeed(p, stage);
     p.vx = 0;
-    if (canAct && input.left) p.vx -= C.MOVE_SPEED;
-    if (canAct && input.right) p.vx += C.MOVE_SPEED;
+    if (act && input.left) p.vx -= speed;
+    if (act && input.right) p.vx += speed;
     if (p.vx !== 0) p.facing = Math.sign(p.vx);
-    p.x = clamp(p.x + p.vx, 0, stage.width - p.w);
 
-    if (canAct && input.jumpPressed) p.jumpBuffer = C.JUMP_BUFFER_TICKS;
+    // Dodge-dash (Standard / Chaos only): ground or air, cooldown, one air dash per jump.
+    if (act && input.dodgePressed && stage.dodge && p.dash === 0 && p.dashCd === 0 && (p.onGround || !p.airDash)) {
+      p.dash = R.DASH_TICKS;
+      p.dashCd = R.DASH_COOLDOWN;
+      p.dashDir = p.vx !== 0 ? Math.sign(p.vx) : p.facing || 1;
+      p.evaded = false;
+      if (!p.onGround) p.airDash = true;
+      if (ev) ev.push({ type: 'dash', who: p.index, dir: p.dashDir, air: !p.onGround });
+    }
+    if (p.dash > 0) {
+      p.vx = p.dashDir * R.DASH_SPEED;
+      p.facing = p.dashDir;
+    }
+    p.x = clamp(p.x + p.vx + (stage.wind || 0), 0, stage.width - p.w);
+
+    if (act && input.jumpPressed) p.jumpBuffer = C.JUMP_BUFFER_TICKS;
     if (p.jumpBuffer > 0 && p.coyote > 0) {
-      p.vy = -C.JUMP_POWER;
+      p.vy = -jumpPower(p);
       p.onGround = false;
       p.coyote = 0;
       p.jumpBuffer = 0;
+      p.dash = 0; // jumping cancels a dash
+      p.launch = 0;
       if (ev) ev.push({ type: 'jump', who: p.index });
     }
-    if (!input.jumpHeld && p.vy < 0) p.vy *= C.JUMP_CUT;
+    if (!input.jumpHeld && p.vy < 0 && !(p.stun > 0 || p.launch > 0)) p.vy *= C.JUMP_CUT;
 
-    p.vy = Math.min(p.vy + C.GRAVITY, C.MAX_FALL);
+    if (p.dash > 0 && !p.onGround) p.vy = 0; // air dash: a short horizontal glide
+    else p.vy = Math.min(p.vy + (stage.gravity || C.GRAVITY), stage.maxFall || C.MAX_FALL);
     p.y += p.vy;
 
     const rodeOn = p.riding;
@@ -687,7 +1036,7 @@
       let best = -1;
       for (let i = 0; i < stage.platforms.length; i++) {
         const pl = stage.platforms[i];
-        if (!(p.x + p.w > pl.x && p.x < pl.x + pl.w)) continue;
+        if (pl.off || !(p.x + p.w > pl.x && p.x < pl.x + pl.w)) continue;
         const topBefore = i === rodeOn ? pl.y : pl.prevY;
         if (p.prevBottom <= topBefore && bottom >= pl.y && (best < 0 || pl.y < stage.platforms[best].y)) best = i;
       }
@@ -703,13 +1052,26 @@
     p.coyote = p.onGround ? C.COYOTE_TICKS : Math.max(0, p.coyote - 1);
     p.jumpBuffer = Math.max(0, p.jumpBuffer - 1);
     if (p.invuln > 0) p.invuln--;
+    if (p.dash > 0) p.dash--;
+    if (p.dashCd > 0) p.dashCd--;
+    if (p.onGround) p.airDash = false;
+    if (p.stun > 0) p.stun--;
+    if (p.launch > 0) p.launch--;
+    if (p.effectT > 0 && --p.effectT === 0) {
+      if (ev) ev.push({ type: 'effectEnd', who: p.index, kind: p.effect });
+      p.effect = '';
+    }
   };
 
   const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   SG.overlaps = overlaps;
 
-  // Stomp: was above the victim's head last tick, is falling, and the victim is not invulnerable.
-  const isStomp = (top, bottom) => top.vy > 0 && top.prevBottom <= bottom.y + C.STOMP_TOLERANCE && bottom.invuln === 0;
+  // A dashing player cannot be stomped during the first frames of the dash.
+  const evasive = (p) => p.dash > R.DASH_EVADE;
+  SG.evasive = evasive;
+  const stompGeometry = (top, bottom) => top.vy > 0 && top.prevBottom <= bottom.y + C.STOMP_TOLERANCE;
+  // Stomp: was above the victim's head last tick, is falling, and the victim is not protected.
+  const isStomp = (top, bottom) => stompGeometry(top, bottom) && bottom.invuln === 0 && !evasive(bottom);
   SG.isStomp = isStomp;
 
   // Player-vs-player, evaluated once after BOTH players moved (no update-order advantage).
@@ -723,14 +1085,33 @@
       const hitX = bottom.x + bottom.w / 2;
       const hitY = bottom.y;
       const victimFacing = bottom.facing;
+      const fall = top.vy;
       top.vy = -C.STOMP_BOUNCE;
       top.onGround = false;
       top.coyote = 0;
       top.riding = -1;
+      if (bottom.effect === 'shield') {
+        // Shield pickup: the stomp is blocked (no point, no respawn) and the shield breaks.
+        bottom.effect = '';
+        bottom.effectT = 0;
+        bottom.invuln = R.SHIELD_INVULN;
+        if (ev) ev.push({ type: 'shieldBreak', top: top.index, bottom: bottom.index, x: hitX, y: hitY });
+        return null;
+      }
+      const revenge = top.invuln > 0;
       SG.spawnPlayer(bottom, stage);
       bottom.invuln = C.RESPAWN_INVULN;
-      if (ev) ev.push({ type: 'stomp', top: top.index, bottom: bottom.index, x: hitX, y: hitY, facing: victimFacing });
-      return { top: top.index, bottom: bottom.index };
+      if (ev) ev.push({ type: 'stomp', top: top.index, bottom: bottom.index, x: hitX, y: hitY, facing: victimFacing, fall, revenge });
+      return { top: top.index, bottom: bottom.index, fall, revenge };
+    }
+    // A stomp slipped past by a dodge-dash (reported once per dash, for feedback and stats).
+    if (ev) {
+      for (const [top, bottom] of [[a, b], [b, a]]) {
+        if (stompGeometry(top, bottom) && bottom.invuln === 0 && evasive(bottom) && !bottom.evaded) {
+          bottom.evaded = true;
+          ev.push({ type: 'evade', who: bottom.index, x: bottom.x + bottom.w / 2, y: bottom.y });
+        }
+      }
     }
     // Not a stomp → push apart by half the overlap each (fair).
     const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
@@ -744,10 +1125,21 @@
   };
 
   // ===== Match / rounds =====
-  // opts: { stageId, mode, winScore (0 = endless), bestOf (1/3/5), timeLimit (s, 0 = off), cpuLevel }
+  // opts: { stageId, mode, winScore (0 = endless), bestOf (1/3/5), timeLimit (s, 0 = off), cpuLevel,
+  //         rules ('classic' | 'standard' | 'chaos'), chaos ('lowgrav' | 'shrink' | 'turbo'),
+  //         swap (spawn sides swapped), tutorial (no automatic pickups / events) }
   SG.createWorld = function (opts) {
-    const o = Object.assign({ stageId: 'meadow', mode: 'versus', winScore: 5, bestOf: 1, timeLimit: 0, cpuLevel: 3 }, opts || {});
+    const o = Object.assign({ stageId: 'meadow', mode: 'versus', winScore: 5, bestOf: 1, timeLimit: 0, cpuLevel: 3, rules: 'classic', chaos: 'lowgrav', swap: false, tutorial: false }, opts || {});
+    if (!SG.RULES.includes(o.rules)) o.rules = 'classic';
+    if (!SG.CHAOS.includes(o.chaos)) o.chaos = 'lowgrav';
     const stage = SG.buildStage(SG.getStageDef(o.stageId));
+    if (o.swap) stage.spawns.reverse();
+    const extras = o.rules !== 'classic';
+    stage.dodge = extras;
+    if (o.rules === 'chaos') {
+      if (o.chaos === 'lowgrav') { stage.gravity = R.LOWGRAV; stage.maxFall = R.LOWGRAV_FALL; }
+      if (o.chaos === 'turbo') stage.speed = R.TURBO_SPEED;
+    }
     const w = {
       opts: o,
       stage,
@@ -756,9 +1148,16 @@
       round: 1,
       matchWinner: -1,
       totalTicks: 0,
-      stats: { stomps: [0, 0], longestStreak: [0, 0], streak: [0, 0] },
+      items: extras && !o.tutorial,
       events: [],
+      stats: {
+        stomps: [0, 0], longestStreak: [0, 0], streak: [0, 0], lastStomp: [-1e9, -1e9],
+        dodges: [0, 0], pickups: [0, 0], blocked: [0, 0], revenge: [0, 0], dives: [0, 0],
+        longestLife: [0, 0], lifeStart: [0, 0], comeback: [0, 0], roundDeficit: [0, 0],
+        leadChanges: 0, leader: -1, rounds: [],
+      },
     };
+    w.useEvents = extras && !o.tutorial && !!stage.def.event;
     startRound(w);
     return w;
   };
@@ -774,7 +1173,21 @@
     w.suddenDeath = false;
     w.roundWinner = -1;
     w.endReason = '';
-    w.stats.streak = [0, 0];
+    const s = w.stats;
+    s.streak = [0, 0];
+    s.lastStomp = [-1e9, -1e9];
+    s.roundDeficit = [0, 0];
+    s.comebackCalled = [false, false];
+    s.leader = -1;
+    // pickups: one at a time, always on the centre line
+    w.item = null;
+    w.itemNext = R.ITEM_FIRST;
+    w.itemSeq = 0;
+    // stage event state
+    w.ev = { phase: 'idle', t: 0, n: 0, next: R.EVENT_FIRST, dir: 1 };
+    w.stage.wind = 0;
+    w.stage.shrink = 1;
+    for (const pl of w.stage.platforms) pl.off = false;
     SG.resetPlatforms(w.stage, 0);
     for (const p of w.players) {
       p.score = 0;
@@ -784,24 +1197,185 @@
     w.events.push({ type: 'roundStart', round: w.round });
   }
 
+  function closeLife(w, i) {
+    const s = w.stats;
+    s.longestLife[i] = Math.max(s.longestLife[i], w.totalTicks - s.lifeStart[i]);
+    s.lifeStart[i] = w.totalTicks;
+  }
+
   function endRound(w, winner, reason) {
     w.phase = 'roundEnd';
     w.phaseTimer = 0;
     w.roundWinner = winner;
     w.endReason = reason;
     w.roundWins[winner]++;
+    const s = w.stats;
+    closeLife(w, 0);
+    closeLife(w, 1);
+    s.comeback[winner] = Math.max(s.comeback[winner], s.roundDeficit[winner]);
+    s.rounds.push({ score: [w.players[0].score, w.players[1].score], winner, ticks: w.tick, reason });
+    w.item = null;
+    w.stage.wind = 0;
     if (w.roundWins[winner] >= SG.roundsToWin(w)) w.matchWinner = winner;
     w.events.push({ type: 'roundEnd', winner, reason, matchOver: w.matchWinner >= 0 });
+  }
+
+  // ----- pickups
+  SG.spawnItem = function (w, kind, x, y, live) {
+    w.item = { kind, x, y, w: R.ITEM_SIZE, h: R.ITEM_SIZE, state: live ? 'live' : 'warn', t: live ? R.ITEM_WARN : 0 };
+    w.events.push({ type: live ? 'itemLive' : 'itemSpawn', kind, x: x + R.ITEM_SIZE / 2, y: y + R.ITEM_SIZE / 2 });
+    return w.item;
+  };
+
+  function stepItems(w, ev) {
+    const gap = w.opts.rules === 'chaos' && w.opts.chaos === 'turbo' ? R.ITEM_GAP / 2 : R.ITEM_GAP;
+    if (w.items && !w.item && w.tick >= w.itemNext) {
+      const spots = SG.itemSpots(w.stage);
+      const spot = spots[(w.itemSeq + w.round) % spots.length];
+      const kind = SG.ITEM_KINDS[(w.itemSeq + w.round - 1) % SG.ITEM_KINDS.length];
+      w.itemSeq++;
+      SG.spawnItem(w, kind, spot.x, spot.y, false);
+    }
+    const it = w.item;
+    if (!it) return;
+    it.t++;
+    if (it.state === 'warn') {
+      if (it.t >= R.ITEM_WARN) {
+        it.state = 'live';
+        ev.push({ type: 'itemLive', kind: it.kind, x: it.x + it.w / 2, y: it.y + it.h / 2 });
+      }
+      return;
+    }
+    // Collected by touching it. Blinking (just-respawned) players cannot collect, and if both
+    // fighters reach it on the same tick nobody gets it.
+    const takers = w.players.filter((p) => p.invuln === 0 && overlaps(p, it));
+    const done = () => { w.item = null; w.itemNext = w.tick + gap; };
+    if (takers.length === 2) {
+      ev.push({ type: 'itemContested', x: it.x + it.w / 2, y: it.y + it.h / 2 });
+      done();
+    } else if (takers.length === 1) {
+      const p = takers[0];
+      p.effect = it.kind;
+      p.effectT = it.kind === 'shield' ? R.SHIELD_TICKS : R.EFFECT_TICKS;
+      w.stats.pickups[p.index]++;
+      ev.push({ type: 'pickup', who: p.index, kind: it.kind, x: it.x + it.w / 2, y: it.y + it.h / 2 });
+      done();
+    } else if (it.t >= R.ITEM_WARN + R.ITEM_LIFE) {
+      ev.push({ type: 'itemExpire', x: it.x + it.w / 2, y: it.y + it.h / 2 });
+      done();
+    }
+  }
+
+  // ----- stage events (announced EVENT_WARN ticks before they start)
+  function eventTargets(w) {
+    const e = w.stage.def.event;
+    return (e && e.platforms) || [];
+  }
+
+  function stepEvent(w, ev) {
+    const def = w.stage.def.event;
+    const E = w.ev;
+    if (E.phase === 'idle') {
+      if (w.tick >= E.next - R.EVENT_WARN) {
+        E.phase = 'warn';
+        E.t = 0;
+        ev.push({ type: 'eventWarn', kind: def.kind, name: def.name || def.kind, dir: E.dir, platforms: eventTargets(w) });
+      }
+      return;
+    }
+    E.t++;
+    if (E.phase === 'warn') {
+      if (E.t >= R.EVENT_WARN) {
+        E.phase = 'active';
+        E.t = 0;
+        ev.push({ type: 'eventStart', kind: def.kind, name: def.name || def.kind, dir: E.dir, platforms: eventTargets(w) });
+        if (def.kind === 'wind') w.stage.wind = E.dir * R.WIND;
+        if (def.kind === 'drop') for (const i of def.platforms) w.stage.platforms[i].off = true;
+        if (def.kind === 'bass') {
+          for (const p of w.players) {
+            if (!p.onGround) continue;
+            p.vy = -R.BASS_HOP;
+            p.onGround = false;
+            p.riding = -1;
+            p.coyote = 0;
+            p.launch = R.LAUNCH_TICKS;
+            ev.push({ type: 'launched', who: p.index });
+          }
+        }
+      }
+      return;
+    }
+    if (E.t >= def.dur) {
+      E.phase = 'idle';
+      E.n++;
+      E.next = w.tick + R.EVENT_GAP;
+      E.dir = -E.dir;
+      w.stage.wind = 0;
+      if (def.kind === 'drop') for (const i of def.platforms) w.stage.platforms[i].off = false;
+      ev.push({ type: 'eventEnd', kind: def.kind });
+    }
+  }
+
+  // Lightning: anyone standing on an electrified platform is bounced and stunned (not while blinking).
+  function applyZap(w, ev) {
+    const def = w.stage.def.event;
+    if (!w.useEvents || def.kind !== 'zap' || w.ev.phase !== 'active') return;
+    for (const p of w.players) {
+      if (p.invuln > 0 || p.stun > 0 || !p.onGround || !def.platforms.includes(p.riding)) continue;
+      p.vy = -R.ZAP_BOUNCE;
+      p.onGround = false;
+      p.riding = -1;
+      p.coyote = 0;
+      p.dash = 0;
+      p.stun = R.ZAP_STUN;
+      p.launch = R.LAUNCH_TICKS;
+      ev.push({ type: 'zap', who: p.index, x: p.x + p.w / 2, y: p.y + p.h });
+    }
+  }
+
+  function scoreStomp(w, hit, ev) {
+    const top = w.players[hit.top];
+    const bottom = w.players[hit.bottom];
+    top.score++;
+    const s = w.stats;
+    s.stomps[hit.top]++;
+    s.streak[hit.top]++;
+    s.streak[hit.bottom] = 0;
+    s.longestStreak[hit.top] = Math.max(s.longestStreak[hit.top], s.streak[hit.top]);
+    closeLife(w, hit.bottom);
+    // skill call-outs (feedback only: no bonus points)
+    const calls = [];
+    if (s.streak[hit.top] >= 3) calls.push('rampage');
+    else if (s.streak[hit.top] === 2 && w.totalTicks - s.lastStomp[hit.top] <= R.COMBO_TICKS) calls.push('double');
+    if (hit.revenge) { calls.push('revenge'); s.revenge[hit.top]++; }
+    if (hit.fall >= 12) { calls.push('dive'); s.dives[hit.top]++; }
+    s.lastStomp[hit.top] = w.totalTicks;
+    // comeback tracking: the biggest deficit each player faced this round
+    for (let i = 0; i < 2; i++) s.roundDeficit[i] = Math.max(s.roundDeficit[i], w.players[1 - i].score - w.players[i].score);
+    if (top.score === bottom.score && s.roundDeficit[hit.top] >= 2 && !s.comebackCalled[hit.top]) {
+      s.comebackCalled[hit.top] = true;
+      calls.push('comeback');
+    }
+    const leader = top.score > bottom.score ? hit.top : top.score < bottom.score ? hit.bottom : -1;
+    if (leader >= 0 && s.leader >= 0 && leader !== s.leader) s.leadChanges++;
+    if (leader >= 0) s.leader = leader;
+    ev.push({ type: 'score', who: hit.top, score: top.score });
+    for (const key of calls) ev.push({ type: 'callout', who: hit.top, key });
+    const winScore = w.opts.winScore || 0;
+    if (w.suddenDeath) endRound(w, hit.top, 'sudden');
+    else if (winScore > 0 && top.score >= winScore) endRound(w, hit.top, 'score');
   }
 
   SG.stepWorld = function (w, inputs) {
     w.events = [];
     const ev = w.events;
+    const extras = w.opts.rules !== 'classic';
 
     if (w.phase === 'countdown') {
       w.countdown--;
       if (w.countdown <= 0) {
         w.phase = 'playing';
+        w.stats.lifeStart = [w.totalTicks, w.totalTicks];
         ev.push({ type: 'go' });
       } else if (w.countdown % C.TICK_RATE === 0) {
         ev.push({ type: 'count', n: w.countdown / C.TICK_RATE });
@@ -818,6 +1392,12 @@
           ev.push({ type: 'suddenDeath' });
         }
       }
+      if (w.phase === 'playing') {
+        if (w.useEvents) stepEvent(w, ev);
+        if (w.opts.rules === 'chaos' && w.opts.chaos === 'shrink') {
+          w.stage.shrink = 1 - (1 - R.SHRINK_MIN) * Math.min(1, w.tick / R.SHRINK_TICKS);
+        }
+      }
     } else {
       w.phaseTimer++;
     }
@@ -830,20 +1410,14 @@
     SG.stepPlayer(w.players[1], (inputs && inputs[1]) || NO, w.stage, canAct, ev);
 
     if (canAct) {
+      if (extras) applyZap(w, ev);
       const hit = SG.resolvePlayers(w.players[0], w.players[1], w.stage, ev);
-      if (hit) {
-        const top = w.players[hit.top];
-        top.score++;
-        const s = w.stats;
-        s.stomps[hit.top]++;
-        s.streak[hit.top]++;
-        s.streak[hit.bottom] = 0;
-        s.longestStreak[hit.top] = Math.max(s.longestStreak[hit.top], s.streak[hit.top]);
-        ev.push({ type: 'score', who: hit.top, score: top.score });
-        const winScore = w.opts.winScore || 0;
-        if (w.suddenDeath) endRound(w, hit.top, 'sudden');
-        else if (winScore > 0 && top.score >= winScore) endRound(w, hit.top, 'score');
+      for (const e of ev) {
+        if (e.type === 'evade') w.stats.dodges[e.who]++;
+        if (e.type === 'shieldBreak') w.stats.blocked[e.bottom]++;
       }
+      if (hit) scoreStomp(w, hit, ev);
+      if (extras && w.phase === 'playing') stepItems(w, ev);
     }
 
     if (w.phase === 'roundEnd' && w.phaseTimer >= C.ROUND_END_TICKS) {
@@ -859,11 +1433,45 @@
     return ev;
   };
 
-  // Compact state fingerprint for determinism tests and the debug overlay.
+  // Compact state fingerprint for determinism tests, online desync checks and the debug overlay.
   SG.hashWorld = function (w) {
     const r = (v) => Math.round(v * 1e6) / 1e6;
-    const ps = w.players.map((p) => [r(p.x), r(p.y), r(p.vx), r(p.vy), p.score, p.invuln, p.coyote, p.jumpBuffer, p.riding].join(','));
-    return [w.phase, w.tick, w.time, w.round, w.roundWins.join('/'), ps.join('|')].join(';');
+    const ps = w.players.map((p) => [r(p.x), r(p.y), r(p.vx), r(p.vy), p.score, p.invuln, p.coyote, p.jumpBuffer, p.riding,
+      p.dash, p.dashCd, p.stun, p.effect, p.effectT].join(','));
+    const it = w.item ? [w.item.kind, w.item.state, w.item.t, r(w.item.x), r(w.item.y)].join(',') : '-';
+    const e = w.ev ? [w.ev.phase, w.ev.t, w.ev.n].join(',') : '-';
+    return [w.phase, w.tick, w.time, w.round, w.roundWins.join('/'), ps.join('|'), it, e, r(w.stage.shrink || 1)].join(';');
+  };
+
+  // Highlights for the post-match recap — every line is backed by recorded match data.
+  SG.matchHighlights = function (w) {
+    const s = w.stats;
+    const out = [];
+    const best = (arr) => (arr[0] === arr[1] ? -1 : arr[0] > arr[1] ? 0 : 1);
+    const win = w.matchWinner;
+    if (win >= 0 && s.comeback[win] >= 2) out.push({ key: 'hlComeback', who: win, n: s.comeback[win] });
+    if (s.rounds.length >= 2) {
+      let ci = 0;
+      s.rounds.forEach((rd, i) => {
+        const m = Math.abs(rd.score[0] - rd.score[1]);
+        const cm = Math.abs(s.rounds[ci].score[0] - s.rounds[ci].score[1]);
+        if (m < cm || (m === cm && rd.ticks > s.rounds[ci].ticks)) ci = i;
+      });
+      const rd = s.rounds[ci];
+      out.push({ key: 'hlClosest', round: ci + 1, a: rd.score[0], b: rd.score[1] });
+    }
+    const life = best(s.longestLife);
+    if (Math.max(s.longestLife[0], s.longestLife[1]) >= C.TICK_RATE * 5) {
+      out.push({ key: 'hlSurvival', who: life >= 0 ? life : -1, ticks: Math.max(s.longestLife[0], s.longestLife[1]) });
+    }
+    const streak = best(s.longestStreak);
+    if (streak >= 0 && s.longestStreak[streak] >= 3) out.push({ key: 'hlStreak', who: streak, n: s.longestStreak[streak] });
+    if (s.leadChanges >= 2) out.push({ key: 'hlLead', n: s.leadChanges });
+    if (s.dodges[0] + s.dodges[1] > 0) out.push({ key: 'hlDodges', a: s.dodges[0], b: s.dodges[1] });
+    if (s.blocked[0] + s.blocked[1] > 0) out.push({ key: 'hlBlocked', a: s.blocked[0], b: s.blocked[1] });
+    if (s.revenge[0] + s.revenge[1] > 0) out.push({ key: 'hlRevenge', a: s.revenge[0], b: s.revenge[1] });
+    if (s.pickups[0] + s.pickups[1] > 0) out.push({ key: 'hlItems', a: s.pickups[0], b: s.pickups[1] });
+    return out;
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 
@@ -885,40 +1493,46 @@
   const C = SG.C;
 
   // level 0 = practice dummy (walks around, never attacks)
+  // dash: chance to use the dodge-dash when a stomp is coming · items: chance to go for a pickup ·
+  // hazards: steps off platforms that an announced stage event is about to remove / electrify.
   const LEVELS = {
-    0: { react: 30, interval: 40, err: 0, mistake: 0, plan: false, predict: false, dodge: 0, climb: false, invulnAware: false, awareness: 0, randomJump: 0, nearJump: 0 },
-    1: { react: 30, interval: 26, err: 70, mistake: 0.4, plan: false, predict: false, dodge: 0.05, climb: false, invulnAware: false, awareness: 260, randomJump: 0.1, nearJump: 0.25 },
-    2: { react: 22, interval: 16, err: 40, mistake: 0.3, plan: false, predict: false, dodge: 0.2, climb: false, invulnAware: false, awareness: 900, randomJump: 0.06, nearJump: 0.5 },
-    3: { react: 16, interval: 12, err: 22, mistake: 0.3, plan: true, options: 'basic', predict: false, dodge: 0.35, climb: true, invulnAware: false, awareness: 9999, randomJump: 0, nearJump: 0 },
-    4: { react: 9, interval: 6, err: 12, mistake: 0.12, plan: true, options: 'normal', predict: true, dodge: 0.75, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0 },
-    5: { react: 6, interval: 4, err: 5, mistake: 0.06, plan: true, options: 'full', predict: true, dodge: 0.9, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0 },
+    0: { react: 30, interval: 40, err: 0, mistake: 0, plan: false, predict: false, dodge: 0, climb: false, invulnAware: false, awareness: 0, randomJump: 0, nearJump: 0, dash: 0, items: 0, hazards: false },
+    1: { react: 30, interval: 26, err: 70, mistake: 0.4, plan: false, predict: false, dodge: 0.05, climb: false, invulnAware: false, awareness: 260, randomJump: 0.1, nearJump: 0.25, dash: 0, items: 0.1, hazards: false },
+    2: { react: 22, interval: 16, err: 40, mistake: 0.3, plan: false, predict: false, dodge: 0.2, climb: false, invulnAware: false, awareness: 900, randomJump: 0.06, nearJump: 0.5, dash: 0.1, items: 0.3, hazards: false },
+    3: { react: 16, interval: 12, err: 22, mistake: 0.3, plan: true, options: 'basic', predict: false, dodge: 0.35, climb: true, invulnAware: false, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.3, items: 0.6, hazards: true },
+    4: { react: 9, interval: 6, err: 12, mistake: 0.12, plan: true, options: 'normal', predict: true, dodge: 0.75, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.55, items: 0.85, hazards: true },
+    5: { react: 6, interval: 4, err: 5, mistake: 0.06, plan: true, options: 'full', predict: true, dodge: 0.9, climb: true, invulnAware: true, awareness: 9999, randomJump: 0, nearJump: 0, dash: 0.75, items: 1, hazards: true },
   };
   SG.AI_LEVELS = LEVELS;
 
   const snap = (p) => ({
     index: p.index, x: p.x, y: p.y, w: p.w, h: p.h, vx: p.vx, vy: p.vy, onGround: p.onGround,
     invuln: p.invuln, riding: p.riding, facing: p.facing, coyote: p.coyote, jumpBuffer: p.jumpBuffer,
-    prevBottom: p.prevBottom, score: 0,
+    prevBottom: p.prevBottom, score: 0, dash: p.dash || 0, effect: p.effect || '', effectT: p.effectT || 0,
   });
 
-  const mkInput = (dir, jumpHeld, jumpPressed) => ({ left: dir < 0, right: dir > 0, jumpHeld: !!jumpHeld, jumpPressed: !!jumpPressed });
+  const mkInput = (dir, jumpHeld, jumpPressed, dodge) => ({ left: dir < 0, right: dir > 0, jumpHeld: !!jumpHeld, jumpPressed: !!jumpPressed, dodgePressed: !!dodge });
 
+  // The AI imagines futures on a copy of the stage with the same public rules (gravity, speed, wind).
   function cloneStage(stage) {
     return {
       width: stage.width,
       groundY: stage.groundY,
+      gravity: stage.gravity, maxFall: stage.maxFall, speed: stage.speed, wind: stage.wind, shrink: stage.shrink, dodge: false,
       platforms: stage.platforms.map((pl) => ({
-        baseX: pl.baseX, baseY: pl.baseY, w: pl.w, h: pl.h, move: pl.move,
+        baseX: pl.baseX, baseY: pl.baseY, baseW: pl.baseW, w: pl.w, h: pl.h, move: pl.move, off: pl.off,
         x: pl.x, y: pl.y, prevX: pl.prevX, prevY: pl.prevY, dx: pl.dx, dy: pl.dy,
       })),
     };
   }
 
   function resetClone(clone, stage) {
+    clone.wind = stage.wind;
+    clone.shrink = stage.shrink;
     for (let i = 0; i < stage.platforms.length; i++) {
       const s = stage.platforms[i];
       const d = clone.platforms[i];
-      d.x = s.x; d.y = s.y; d.prevX = s.prevX; d.prevY = s.prevY; d.dx = s.dx; d.dy = s.dy;
+      d.x = s.x; d.y = s.y; d.w = s.w; d.prevX = s.prevX; d.prevY = s.prevY; d.dx = s.dx; d.dy = s.dy; d.off = s.off;
     }
   }
 
@@ -939,6 +1553,7 @@
     let wanderTarget = -1;
     let stuck = 0;
     let lastX = -1;
+    let pendingDodge = false; // one-tick dodge press decided by decide()
     const ai = { level, cfg, mode: 'wait', planLen: 0, lastScore: 0 };
 
     ai.reset = function () {
@@ -946,6 +1561,7 @@
       plan = [];
       nav = SG.NO_INPUT;
       nextDecision = 0;
+      pendingDodge = false;
       ai.mode = 'wait';
     };
 
@@ -969,14 +1585,17 @@
         SG.updatePlatforms(sc, world.time + 1 + k);
         SG.stepPlayer(me, input, sc, true, null);
         if (cfg.predict) SG.stepPlayer(o, mkInput(Math.sign(o.vx), o.vy < 0, false), sc, true, null);
-        else if (o.invuln > 0) o.invuln--;
+        else {
+          if (o.invuln > 0) o.invuln--;
+          if (o.dash > 0) o.dash--;
+        }
         if (SG.overlaps(me, o)) {
-          const iHit = me.vy > 0 && me.prevBottom <= o.y + C.STOMP_TOLERANCE;
+          const iHit = me.vy > 0 && me.prevBottom <= o.y + C.STOMP_TOLERANCE && !(o.dash > SG.R.DASH_EVADE);
           const theyHit = cfg.predict && o.vy > 0 && o.prevBottom <= me.y + C.STOMP_TOLERANCE && me.invuln <= k;
           if (theyHit && !iHit) { score = -1000; break; }
           if (iHit) {
             if (o.invuln > 0 && cfg.invulnAware) { score = -50; break; }
-            score = 1000 - k * 8 - cand.delay * 2;
+            score = 1000 - k * 8 - cand.delay * 2 - (o.effect === 'shield' ? 400 : 0); // a shield only breaks
             inputs.length = k + 1;
             break;
           }
@@ -1047,15 +1666,35 @@
         return;
       }
 
+      const awayDir = () => {
+        let away = dx > 0 ? -1 : 1;
+        if (dx === 0) away = myCx < stage.width / 2 ? 1 : -1;
+        if ((away < 0 && self.x < 60) || (away > 0 && self.x > stage.width - self.w - 60)) away = -away;
+        return away;
+      };
+      const canDash = stage.dodge && self.dash === 0 && self.dashCd === 0 && (self.onGround || !self.airDash);
+
+      // --- Hazards (levels 3+): step off a platform that an announced event will remove or electrify.
+      const E = world.ev;
+      const evDef = stage.def && stage.def.event;
+      const hazardPl = cfg.hazards && world.useEvents && E && E.phase !== 'idle' && evDef && (evDef.kind === 'drop' || evDef.kind === 'zap') ? evDef.platforms : null;
+      if (hazardPl && self.riding >= 0 && hazardPl.includes(self.riding)) {
+        const pl = stage.platforms[self.riding];
+        const left = myCx - pl.x < pl.x + pl.w - myCx;
+        nav = mkInput(left ? -1 : 1, false, false);
+        ai.mode = 'hazard';
+        return;
+      }
+
       // --- Defence: avoid being under a falling opponent, and avoid an invulnerable one.
       const meSafe = cfg.invulnAware && self.invuln > 15;
       const above = oBottom < self.y + 10 && Math.abs(dx) < 80 && opp.vy > -4 && self.y - oBottom < 170;
       const dangerous = cfg.invulnAware && opp.invuln > 15 && Math.abs(dx) < 150 && oBottom <= myBottom + 20;
       if (!meSafe && (above || dangerous) && rng() < cfg.dodge) {
-        let away = dx > 0 ? -1 : 1;
-        if (dx === 0) away = myCx < stage.width / 2 ? 1 : -1;
-        if ((away < 0 && self.x < 30) || (away > 0 && self.x > stage.width - self.w - 30)) away = -away;
+        const away = awayDir();
         nav = mkInput(away, false, false);
+        // a stomp is about to land: dodge-dash out from under it
+        if (above && canDash && opp.vy > 0 && self.y - oBottom < 60 && rng() < cfg.dash) pendingDodge = true;
         ai.mode = 'evade';
         return;
       }
@@ -1096,7 +1735,13 @@
         }
         ai.lastScore = best ? best.score : 0;
         if (best && best.score <= 0 && danger && safest && rng() < cfg.dodge) {
-          // Some imagined futures end with me being stomped: take the safest one for a moment.
+          // Some imagined futures end with me being stomped: dash away, or take the safest one for a moment.
+          if (canDash && rng() < cfg.dash) {
+            nav = mkInput(awayDir(), false, false);
+            pendingDodge = true;
+            ai.mode = 'dash';
+            return;
+          }
           plan = safest.inputs.slice(0, 10);
           ai.mode = 'defend';
           return;
@@ -1126,25 +1771,42 @@
         }
       }
 
-      // --- Navigation.
+      // --- Navigation (toward the opponent, or toward a pickup that is closer to me than to them).
+      let tCx = oCx;
+      let tBottom = oBottom;
       let goalX = oCx + aimOffset;
       ai.mode = 'chase';
-      if (oBottom < myBottom - 30) {
+      const it = world.item;
+      if (it && cfg.items > 0 && self.invuln === 0) {
+        const icx = it.x + it.w / 2;
+        const ib = it.y + it.h;
+        const myD = Math.abs(icx - myCx) + Math.abs(ib - myBottom);
+        const oD = Math.abs(icx - oCx) + Math.abs(ib - oBottom);
+        if (myD < oD + 80 && rng() < cfg.items) {
+          tCx = icx;
+          tBottom = ib + 14;
+          goalX = icx;
+          ai.mode = 'item';
+        }
+      }
+      if (tBottom < myBottom - 30) {
         if (cfg.climb) {
           // Find a reachable platform (they are one-way: jump up through it from below).
           let bestPl = null;
           let bestCost = Infinity;
-          for (const pl of stage.platforms) {
+          for (let pi = 0; pi < stage.platforms.length; pi++) {
+            const pl = stage.platforms[pi];
+            if (pl.off || (hazardPl && hazardPl.includes(pi))) continue;
             if (pl.y >= myBottom - 8 || pl.y < myBottom - 112) continue;
             const pc = pl.x + pl.w / 2;
-            const cost = Math.abs(pc - oCx) + Math.abs(pl.y - oBottom) * 0.6 + Math.abs(pc - myCx) * 0.4;
+            const cost = Math.abs(pc - tCx) + Math.abs(pl.y - tBottom) * 0.6 + Math.abs(pc - myCx) * 0.4;
             if (cost < bestCost) { bestCost = cost; bestPl = pl; }
           }
           if (bestPl) {
             const inside = myCx > bestPl.x + 8 && myCx < bestPl.x + bestPl.w - 8;
             const near = myCx > bestPl.x - 40 && myCx < bestPl.x + bestPl.w + 40;
             if (grounded && (inside || near)) {
-              const target = SG.clamp(oCx, bestPl.x + 12, bestPl.x + bestPl.w - 12);
+              const target = SG.clamp(tCx, bestPl.x + 12, bestPl.x + bestPl.w - 12);
               startJumpPlan((s) => {
                 const d = target - (s.x + s.w / 2);
                 return Math.abs(d) < 5 ? 0 : Math.sign(d);
@@ -1214,7 +1876,9 @@
         if (plan.length) return ai.think.continuePlan(self, opp);
       }
       ai.planLen = plan.length;
-      return { left: nav.left, right: nav.right, jumpHeld: false, jumpPressed: false };
+      const dodge = pendingDodge;
+      pendingDodge = false;
+      return { left: nav.left, right: nav.right, jumpHeld: false, jumpPressed: false, dodgePressed: dodge };
     };
 
     ai.think.continuePlan = function (self, opp) {
@@ -1251,7 +1915,7 @@
   const SG = root.SG;
 
   SG.NET = Object.freeze({
-    PROTOCOL: 1,
+    PROTOCOL: 2, // v1.2: dodge presses, rules
     HASH_EVERY: 60, // ticks between state fingerprints
     CODE_LEN: 4, // room codes are 4 digits
     START_BUFFER: 2, // frames a device collects before it starts playing them
@@ -1265,6 +1929,7 @@
   const BIT_RIGHT = 2;
   const BIT_HELD = 4;
   const BIT_PRESSED = 8;
+  const BIT_DODGE = 16; // dodge pressed this tick (broadcast frames only)
 
   // Held buttons → bits (what a device sends).
   SG.packHeld = function (inp) {
@@ -1272,7 +1937,7 @@
   };
   // One player's input for one tick → bits (what the server broadcasts).
   SG.packInput = function (inp) {
-    return SG.packHeld(inp) | (inp.jumpPressed ? BIT_PRESSED : 0);
+    return SG.packHeld(inp) | (inp.jumpPressed ? BIT_PRESSED : 0) | (inp.dodgePressed ? BIT_DODGE : 0);
   };
   SG.unpackInput = function (bits) {
     return {
@@ -1280,6 +1945,7 @@
       right: (bits & BIT_RIGHT) !== 0,
       jumpHeld: (bits & BIT_HELD) !== 0,
       jumpPressed: (bits & BIT_PRESSED) !== 0,
+      dodgePressed: (bits & BIT_DODGE) !== 0,
     };
   };
 
@@ -1298,8 +1964,164 @@
       bestOf: [1, 3, 5].includes(o.bestOf) ? o.bestOf : 1,
       timeLimit: [0, 60, 90, 120].includes(o.timeLimit) ? o.timeLimit : 0,
       cpuLevel: null,
+      rules: SG.RULES.includes(o.rules) ? o.rules : 'standard',
+      chaos: SG.CHAOS.includes(o.chaos) ? o.chaos : 'lowgrav',
     };
   };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
+
+</script>
+<script>
+// ---- js/progress.js
+// progress.js — the local player profile: lifetime records, cosmetic unlocks and the tutorial script.
+// Cosmetics never touch the simulation: they only change how fighters and effects are drawn.
+// Practice and the tutorial never count toward records.
+(function (root) {
+  'use strict';
+  const SG = root.SG;
+
+  // Colour sets. Every P1 option stays in the red family and every P2 option in the blue family, and the
+  // ▲ / ● emblems never change, so the two fighters stay easy to tell apart.
+  SG.SKINS = [
+    [
+      { id: 'ember', name: { en: 'Ember', ja: 'エンバー' }, unlock: null,
+        pal: { body: '#ea3f3a', shade: '#b4232a', light: '#ff9a87', ink: '#3a0b10', crest: '#ffb43c', crestTip: '#fff1a8', belly: '#ffd2c6' } },
+      { id: 'magma', name: { en: 'Magma', ja: 'マグマ' }, unlock: 'matches3',
+        pal: { body: '#c8321e', shade: '#7c1a10', light: '#ff8a52', ink: '#2a0705', crest: '#ff6a1a', crestTip: '#ffe14a', belly: '#ffb48a' } },
+      { id: 'rose', name: { en: 'Rose', ja: 'ローズ' }, unlock: 'stomps40',
+        pal: { body: '#ee4f78', shade: '#b02a52', light: '#ffb0c6', ink: '#3d0b1c', crest: '#ffd0e0', crestTip: '#ffffff', belly: '#ffe0ea' } },
+    ],
+    [
+      { id: 'tide', name: { en: 'Tide', ja: 'タイド' }, unlock: null,
+        pal: { body: '#2f86ea', shade: '#1b56b0', light: '#9fd0ff', ink: '#0a1d3d', crest: '#7fe7ff', crestTip: '#e8fdff', belly: '#cfe7ff' } },
+      { id: 'glacier', name: { en: 'Glacier', ja: 'グレイシャー' }, unlock: 'matches3',
+        pal: { body: '#46aee6', shade: '#2477b0', light: '#d0f2ff', ink: '#0a2a40', crest: '#ffffff', crestTip: '#bdf3ff', belly: '#e6f8ff' } },
+      { id: 'night', name: { en: 'Night', ja: 'ナイト' }, unlock: 'stomps40',
+        pal: { body: '#3a4fd0', shade: '#22308f', light: '#9aa8ff', ink: '#0a0f33', crest: '#ffd84a', crestTip: '#fff6c0', belly: '#c9d0ff' } },
+    ],
+  ];
+  SG.STOMP_FX = [
+    { id: 'stars', name: { en: 'Stars', ja: 'スター' }, unlock: null },
+    { id: 'confetti', name: { en: 'Confetti', ja: '紙吹雪' }, unlock: 'beatCpu3' },
+    { id: 'bolts', name: { en: 'Bolts', ja: 'イナズマ' }, unlock: 'dodges15' },
+    { id: 'hearts', name: { en: 'Hearts', ja: 'ハート' }, unlock: 'tutorial' },
+  ];
+  SG.POSES = [
+    { id: 'cheer', name: { en: 'Cheer', ja: 'バンザイ' }, unlock: null },
+    { id: 'spin', name: { en: 'Spin', ja: 'スピン' }, unlock: 'matches10' },
+    { id: 'flex', name: { en: 'Flex', ja: 'ムキムキ' }, unlock: 'beatCpu5' },
+  ];
+
+  // Unlock conditions, all measured from finished (non-practice) matches on this device.
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  SG.UNLOCK_RULES = {
+    matches3: { need: 3, have: (pr) => pr.matches },
+    matches10: { need: 10, have: (pr) => pr.matches },
+    stomps40: { need: 40, have: (pr) => pr.stomps },
+    dodges15: { need: 15, have: (pr) => pr.dodges },
+    beatCpu3: { need: 1, have: (pr) => sum(pr.cpuWins.slice(3)) },
+    beatCpu5: { need: 1, have: (pr) => pr.cpuWins[5] },
+    tutorial: { need: 1, have: (pr) => (pr.tutorial ? 1 : 0) },
+  };
+
+  SG.isUnlocked = function (pr, key) {
+    if (!key) return true;
+    const r = SG.UNLOCK_RULES[key];
+    return !!r && r.have(pr) >= r.need;
+  };
+  SG.unlockProgress = function (pr, key) {
+    const r = SG.UNLOCK_RULES[key];
+    return { have: Math.min(r.have(pr), r.need), need: r.need };
+  };
+
+  // category → option list for player slot i
+  SG.cosmeticList = function (cat, i) {
+    if (cat === 'skin') return SG.SKINS[i];
+    if (cat === 'fx') return SG.STOMP_FX;
+    return SG.POSES;
+  };
+
+  SG.defaultProfile = function () {
+    return {
+      v: 1, matches: 0, stomps: 0, dodges: 0, items: 0, cpuWins: [0, 0, 0, 0, 0, 0], tutorial: false, seenHint: false,
+      sel: [{ skin: 'ember', fx: 'stars', pose: 'cheer' }, { skin: 'tide', fx: 'stars', pose: 'cheer' }],
+    };
+  };
+
+  SG.sanitizeProfile = function (raw) {
+    const d = SG.defaultProfile();
+    if (!raw || typeof raw !== 'object') return d;
+    const n = (v) => (Number.isInteger(v) && v >= 0 && v < 1e9 ? v : 0);
+    d.matches = n(raw.matches);
+    d.stomps = n(raw.stomps);
+    d.dodges = n(raw.dodges);
+    d.items = n(raw.items);
+    if (Array.isArray(raw.cpuWins)) for (let i = 0; i < 6; i++) d.cpuWins[i] = n(raw.cpuWins[i]);
+    d.tutorial = raw.tutorial === true;
+    d.seenHint = raw.seenHint === true;
+    if (Array.isArray(raw.sel)) {
+      for (let i = 0; i < 2; i++) {
+        const s = raw.sel[i] || {};
+        for (const cat of ['skin', 'fx', 'pose']) {
+          const opt = SG.cosmeticList(cat, i).find((o) => o.id === s[cat]);
+          if (opt && SG.isUnlocked(d, opt.unlock)) d.sel[i][cat] = opt.id; // never select something still locked
+        }
+      }
+    }
+    return d;
+  };
+
+  // Palette used to draw fighter i (cosmetic only).
+  SG.palFor = function (i) {
+    const pr = SG.profile;
+    const id = pr && pr.sel[i] ? pr.sel[i].skin : null;
+    const skin = SG.SKINS[i].find((s) => s.id === id) || SG.SKINS[i][0];
+    return skin.pal;
+  };
+  SG.selFor = function (i, cat) {
+    const pr = SG.profile;
+    return pr && pr.sel[i] ? pr.sel[i][cat] : SG.cosmeticList(cat, i)[0].id;
+  };
+
+  function unlockedSet(pr) {
+    const out = new Set();
+    for (const key in SG.UNLOCK_RULES) if (SG.isUnlocked(pr, key)) out.add(key);
+    return out;
+  }
+
+  // Everything a given unlock key grants (for "Unlocked: …" messages).
+  SG.unlockRewards = function (key) {
+    const out = [];
+    SG.SKINS.forEach((list) => list.forEach((o) => { if (o.unlock === key) out.push(o); }));
+    for (const o of SG.STOMP_FX.concat(SG.POSES)) if (o.unlock === key) out.push(o);
+    return out;
+  };
+
+  // Record a finished match. info: { mode, cpuLevel, winner, slots: local player slots, stats }
+  // Returns the unlock keys that became true.
+  SG.recordMatch = function (pr, info) {
+    if (!['versus', 'cpu', 'online'].includes(info.mode)) return [];
+    const before = unlockedSet(pr);
+    const st = info.stats;
+    pr.matches++;
+    for (const i of info.slots) {
+      pr.stomps += st.stomps[i];
+      pr.dodges += st.dodges[i];
+      pr.items += st.pickups[i];
+    }
+    if (info.mode === 'cpu' && info.winner === 0 && info.cpuLevel >= 1 && info.cpuLevel <= 5) pr.cpuWins[info.cpuLevel]++;
+    const after = unlockedSet(pr);
+    return [...after].filter((k) => !before.has(k));
+  };
+
+  SG.completeTutorial = function (pr) {
+    if (pr.tutorial) return [];
+    pr.tutorial = true;
+    return ['tutorial'];
+  };
+
+  // Interactive tutorial: one short task per step (checked by game.js from real match state).
+  SG.TUTORIAL = ['move', 'jump', 'platform', 'dodge', 'stomp', 'item'];
 })(typeof globalThis !== 'undefined' ? globalThis : window);
 
 </script>
@@ -1313,25 +2135,32 @@
   const SG = root.SG;
   const C = SG.C;
 
+  // Day 1 controls are unchanged; v1.2 only adds a dodge key (S / ↓) for the Standard and Chaos rules.
   const DEFAULT_KEYS = {
-    p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW' },
-    p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp' },
+    p1: { left: 'KeyA', right: 'KeyD', jump: 'KeyW', dodge: 'KeyS' },
+    p2: { left: 'ArrowLeft', right: 'ArrowRight', jump: 'ArrowUp', dodge: 'ArrowDown' },
   };
+  const ACTIONS = ['left', 'right', 'jump', 'dodge'];
+  SG.ACTIONS = ACTIONS;
   const RESERVED_KEYS = ['Escape', 'F1'];
+  // Fallbacks when an older save already uses S / ↓ for something else.
+  const SPARE_DODGE = ['KeyS', 'ArrowDown', 'KeyQ', 'KeyE', 'KeyF', 'Slash', 'ShiftRight', 'ShiftLeft', 'KeyX', 'Period'];
 
   SG.defaultSettings = function (lang) {
     return {
-      version: 1,
+      version: 2,
       musicVol: 6,
       sfxVol: 8,
       mute: false,
       battleMusic: true,
       shake: true,
+      fx: 'full', // 'full' | 'reduced' (fewer particles, no screen flashes)
+      outlines: false, // high-contrast player outlines
       labels: true,
       scale: 'fit', // 'fit' | 1 | 2
       lang: lang || 'en',
       keys: JSON.parse(JSON.stringify(DEFAULT_KEYS)),
-      setup: { mode: 'versus', winScore: 5, bestOf: 1, timer: 0, cpuLevel: 3, practiceOpp: 0, stageId: 'meadow' },
+      setup: { mode: 'versus', winScore: 5, bestOf: 1, timer: 0, cpuLevel: 3, practiceOpp: 0, stageId: 'meadow', rules: 'standard', chaos: 'lowgrav' },
     };
   };
 
@@ -1347,17 +2176,31 @@
     d.battleMusic = bool(raw.battleMusic, d.battleMusic);
     d.shake = bool(raw.shake, d.shake);
     d.labels = bool(raw.labels, d.labels);
+    d.outlines = bool(raw.outlines, d.outlines);
+    d.fx = raw.fx === 'reduced' ? 'reduced' : 'full';
     d.scale = ['fit', 1, 2].includes(raw.scale) ? raw.scale : d.scale;
     d.lang = SG.LANGS.includes(raw.lang) ? raw.lang : d.lang;
     if (raw.keys && typeof raw.keys === 'object') {
+      const valid = (v) => typeof v === 'string' && v.length > 0 && v.length < 40 && !RESERVED_KEYS.includes(v);
       for (const pl of ['p1', 'p2']) {
         for (const a of ['left', 'right', 'jump']) {
           const v = raw.keys[pl] && raw.keys[pl][a];
-          if (typeof v === 'string' && v.length < 40 && !RESERVED_KEYS.includes(v)) d.keys[pl][a] = v;
+          if (valid(v)) d.keys[pl][a] = v;
         }
       }
-      const all = ['p1', 'p2'].flatMap((pl) => ['left', 'right', 'jump'].map((a) => d.keys[pl][a]));
-      if (new Set(all).size !== all.length) d.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+      const base = ['p1', 'p2'].flatMap((pl) => ['left', 'right', 'jump'].map((a) => d.keys[pl][a]));
+      if (new Set(base).size !== base.length) d.keys = JSON.parse(JSON.stringify(DEFAULT_KEYS));
+      else {
+        // dodge keys: keep the saved ones; saves from v1.1 get S / ↓ unless those are taken
+        const used = new Set(base);
+        for (const pl of ['p1', 'p2']) {
+          const v = raw.keys[pl] && raw.keys[pl].dodge;
+          let key = valid(v) && !used.has(v) ? v : null;
+          if (!key) key = [DEFAULT_KEYS[pl].dodge].concat(SPARE_DODGE).find((k) => !used.has(k));
+          d.keys[pl].dodge = key;
+          used.add(key);
+        }
+      }
     }
     const s = raw.setup || {};
     d.setup.mode = ['versus', 'cpu', 'practice', 'online'].includes(s.mode) ? s.mode : d.setup.mode;
@@ -1367,6 +2210,8 @@
     d.setup.cpuLevel = int(s.cpuLevel, 1, 5, d.setup.cpuLevel);
     d.setup.practiceOpp = s.practiceOpp === 'human' ? 'human' : int(s.practiceOpp, 0, 5, d.setup.practiceOpp);
     d.setup.stageId = SG.STAGES.some((st) => st.id === s.stageId) ? s.stageId : d.setup.stageId;
+    d.setup.rules = SG.RULES.includes(s.rules) ? s.rules : d.setup.rules;
+    d.setup.chaos = SG.CHAOS.includes(s.chaos) ? s.chaos : d.setup.chaos;
     return d;
   };
 
@@ -1380,7 +2225,8 @@
   };
   // Gamepads arrive as virtual key codes "Pad<slot><Button>" (see main.js): D-pad/stick, A, B, Start.
   const PAD_NAV = { Up: 'up', Down: 'down', Left: 'left', Right: 'right', A: 'ok', Start: 'ok', B: 'back' };
-  const PAD_RE = /^Pad([01])(Up|Down|Left|Right|A|B|Start)$/;
+  const PAD_RE = /^Pad([01])(Up|Down|Left|Right|A|B|X|Start)$/;
+  SG.actionKey = (a) => ({ left: 'moveLeft', right: 'moveRight', jump: 'jump', dodge: 'dodge' })[a];
   const isVirtual = (code) => /^(Pad|Touch)/.test(code);
   const navOf = (code) => {
     for (const k in NAV) if (NAV[k].includes(code)) return k;
@@ -1400,7 +2246,7 @@
       {
         sfx: noop, music: noop, duck: noop, applyAudio: noop, applyDisplay: noop,
         toggleFullscreen: noop, isFullscreen: () => false,
-        load: () => null, save: noop,
+        load: () => null, save: noop, loadProfile: () => null, saveProfile: noop,
         onMatchStart: noop, onWorldEvents: noop, onTick: noop,
         // Online: netConnect(onMessage, onClose) → { send(obj), close() } or null when no server is reachable.
         netConnect: null, now: () => 0, shareUrls: () => [], copyText: () => false,
@@ -1411,6 +2257,9 @@
     g.hooks = h;
     g.settings = SG.sanitizeSettings(h.load(), h.defaultLang);
     SG.lang = g.settings.lang;
+    g.profile = SG.sanitizeProfile(h.loadProfile());
+    SG.profile = g.profile; // read by the renderer for cosmetics
+    g.swapSides = false;
     g.stack = ['title'];
     g.cursor = {};
     g.keys = Object.create(null);
@@ -1518,12 +2367,34 @@
     const k = this.settings.keys;
     const old = k[pl][action];
     for (const p2 of ['p1', 'p2']) {
-      for (const a of ['left', 'right', 'jump']) {
+      for (const a of ACTIONS) {
         if (k[p2][a] === code && !(p2 === pl && a === action)) k[p2][a] = old; // swap on conflict
       }
     }
     k[pl][action] = code;
     this.saveSettings();
+  };
+
+  P.saveProfile = function () {
+    this.hooks.saveProfile(JSON.parse(JSON.stringify(this.profile)));
+  };
+  // Customize screen: step through the UNLOCKED options of one cosmetic category.
+  P.cycleCosmetic = function (i, cat, dir) {
+    const list = SG.cosmeticList(cat, i).filter((o) => SG.isUnlocked(this.profile, o.unlock));
+    const cur = list.findIndex((o) => o.id === this.profile.sel[i][cat]);
+    const next = list[((cur < 0 ? 0 : cur) + dir + list.length) % list.length];
+    this.profile.sel[i][cat] = next.id;
+    this.saveProfile();
+  };
+  // Announce newly earned cosmetics.
+  P.announceUnlocks = function (keys) {
+    if (!keys.length) return;
+    const rewards = keys.flatMap((k) => SG.unlockRewards(k));
+    if (!rewards.length) return;
+    const nm = (o) => o.name[SG.lang] || o.name.en;
+    const names = rewards.map(nm);
+    this.toast = { text: SG.t('unlocked', names.slice(0, 2).join(' · ') + (names.length > 2 ? ' …' : '')), ticks: 240 };
+    this.hooks.sfx('unlock');
   };
 
   // ---------------------------------------------------------------- menus (model)
@@ -1544,7 +2415,9 @@
           { id: 'versus', label: () => t('localVs'), ok: () => g.openSetup('versus') },
           { id: 'cpu', label: () => t('vsCpu'), ok: () => g.openSetup('cpu') },
           { id: 'practice', label: () => t('practice'), ok: () => g.openSetup('practice') },
+          { id: 'tutorial', label: () => t('tutorial') + (g.profile.tutorial ? '  ✓' : ''), ok: () => g.startTutorial() },
           { id: 'online', label: () => t('online'), ok: () => g.go('online') },
+          { id: 'customize', label: () => t('customize'), ok: () => g.go('customize') },
           { id: 'settings', label: () => t('settings'), ok: () => g.go('settings') },
           { id: 'howto', label: () => t('howTo'), ok: () => { g.howPage = 0; g.go('howto'); } },
           { id: 'credits', label: () => t('credits'), ok: () => g.go('credits') },
@@ -1555,6 +2428,12 @@
         if (mode === 'cpu') {
           items.push({ id: 'cpuLevel', label: () => t('cpuLevel'), value: () => t('level', su.cpuLevel) + '  ' + t('lvNames')[su.cpuLevel],
             adjust: (d) => { su.cpuLevel = SG.clamp(su.cpuLevel + d, 1, 5); g.saveSettings(); } });
+        }
+        items.push({ id: 'rules', label: () => t('rules'), value: () => t('rules_' + su.rules),
+          adjust: (d) => { su.rules = cycle(SG.RULES, su.rules, d); g.saveSettings(); } });
+        if (su.rules === 'chaos') {
+          items.push({ id: 'chaos', label: () => t('chaosRule'), value: () => t('chaos_' + su.chaos),
+            adjust: (d) => { su.chaos = cycle(SG.CHAOS, su.chaos, d); g.saveSettings(); } });
         }
         if (mode === 'practice') {
           const opts = [0, 1, 2, 3, 4, 5, 'human'];
@@ -1582,6 +2461,9 @@
           { id: 'mute', label: () => t('mute'), value: () => onOff(s.mute), adjust: toggle('mute'), ok: toggle('mute') },
           { id: 'battleMusic', label: () => t('battleMusic'), value: () => onOff(s.battleMusic), adjust: toggle('battleMusic'), ok: toggle('battleMusic') },
           { id: 'shake', label: () => t('shake'), value: () => onOff(s.shake), adjust: toggle('shake'), ok: toggle('shake') },
+          { id: 'fx', label: () => t('fxLevel'), value: () => t(s.fx === 'full' ? 'fxFull' : 'fxReduced'),
+            adjust: () => g.changeSetting('fx', s.fx === 'full' ? 'reduced' : 'full'), ok: () => g.changeSetting('fx', s.fx === 'full' ? 'reduced' : 'full') },
+          { id: 'outlines', label: () => t('outlines'), value: () => onOff(s.outlines), adjust: toggle('outlines'), ok: toggle('outlines') },
           { id: 'labels', label: () => t('labels'), value: () => onOff(s.labels), adjust: toggle('labels'), ok: toggle('labels') },
           { id: 'scale', label: () => t('display'), value: () => (s.scale === 'fit' ? t('fit') : s.scale + '×'),
             adjust: (d) => g.changeSetting('scale', cycle(['fit', 1, 2], s.scale, d)) },
@@ -1597,9 +2479,9 @@
       case 'controls': {
         const items = [];
         for (const pl of ['p1', 'p2']) {
-          for (const a of ['left', 'right', 'jump']) {
+          for (const a of ACTIONS) {
             items.push({ id: pl + a, player: pl, action: a,
-              label: () => pl.toUpperCase() + '  ' + t(a === 'left' ? 'moveLeft' : a === 'right' ? 'moveRight' : 'jump'),
+              label: () => pl.toUpperCase() + '  ' + t(SG.actionKey(a)),
               value: () => (g.capture && g.capture.player === pl && g.capture.action === a ? '…' : SG.keyName(s.keys[pl][a])),
               ok: () => { g.capture = { player: pl, action: a }; } });
           }
@@ -1630,7 +2512,7 @@
         }
         return [
           { id: 'resume', label: () => t('resume'), ok: () => g.resume() },
-          { id: 'restart', label: () => t('restart'), ok: () => g.startMatch() },
+          { id: 'restart', label: () => t('restart'), ok: () => g.restartMatch() },
           { id: 'settings', label: () => t('settings'), ok: () => g.go('settings') },
           { id: 'menu', label: () => t('mainMenu'), ok: () => g.quitToMenu() },
         ];
@@ -1642,10 +2524,29 @@
           ];
         }
         return [
-          { id: 'rematch', label: () => t('rematch'), ok: () => g.startMatch() },
+          { id: 'rematch', label: () => t('rematch'), ok: () => g.restartMatch() },
+          { id: 'swap', label: () => t('rematchSwap'), ok: () => { g.swapSides = !g.swapSides; g.restartMatch(); } },
           { id: 'stage', label: () => t('changeStage'), ok: () => { g.endSession(); g.stack = ['main', 'setup', 'stage']; g.enterScreen(); } },
           { id: 'menu', label: () => t('mainMenu'), ok: () => g.quitToMenu() },
         ];
+      case 'customize': {
+        const items = [];
+        for (const i of [0, 1]) {
+          for (const cat of ['skin', 'fx', 'pose']) {
+            items.push({ id: cat + i, player: i, cat,
+              label: () => 'P' + (i + 1) + '  ' + t('cos_' + cat),
+              value: () => {
+                const list = SG.cosmeticList(cat, i);
+                const o = list.find((x) => x.id === g.profile.sel[i][cat]) || list[0];
+                const open = list.filter((x) => SG.isUnlocked(g.profile, x.unlock)).length;
+                return (o.name[SG.lang] || o.name.en) + '  (' + open + '/' + list.length + ')';
+              },
+              adjust: (d) => g.cycleCosmetic(i, cat, d), ok: () => g.cycleCosmetic(i, cat, 1) });
+          }
+        }
+        items.push({ id: 'back', label: () => t('back'), ok: () => g.back() });
+        return items;
+      }
       default:
         return null;
     }
@@ -1668,23 +2569,105 @@
       bestOf: practice ? 1 : su.bestOf,
       timeLimit: practice ? 0 : su.timer,
       cpuLevel: su.mode === 'cpu' ? su.cpuLevel : practice && su.practiceOpp !== 'human' ? su.practiceOpp : null,
+      rules: su.rules,
+      chaos: su.chaos,
+      swap: this.swapSides,
     };
   };
 
-  P.startMatch = function (seed) {
-    const opts = this.matchOptions();
+  // opts: match options (default: from the setup screens). Tutorial and rematches pass their own.
+  P.startMatch = function (seed, opts) {
+    opts = opts || this.matchOptions();
+    opts.swap = this.swapSides;
     this.saveSettings();
     this.matchCounter++;
     const aiSeed = seed !== undefined ? seed : (this.hooks.seed ? this.hooks.seed() : this.matchCounter * 7919);
     const world = SG.createWorld(opts);
     const ai = opts.cpuLevel === null || opts.cpuLevel === undefined ? null : SG.createAI(opts.cpuLevel, aiSeed);
-    this.session = { opts, world, ai, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT };
+    const tutorial = opts.mode === 'tutorial';
+    this.session = {
+      opts, world, ai, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT, recorded: false,
+      solo: !!ai || tutorial, // one local player: P1 may use either key set
+      tut: tutorial ? { step: 0, walked: 0, jumps: 0, dashes: 0, done: false, flash: 0, t: 0 } : null,
+      hint: 0,
+    };
+    // first match with the new rules: a short on-screen explanation
+    if (!tutorial && opts.rules !== 'classic' && !this.profile.seenHint) {
+      this.session.hint = 420;
+      this.profile.seenHint = true;
+      this.saveProfile();
+    }
     this.releaseAll();
     this.stack = ['play'];
     this.focusPaused = false;
     this.enterScreen();
     this.hooks.onMatchStart(this.session);
     this.hooks.sfx('count', { n: 3 });
+  };
+
+  // Same rules and stage again (pause → Restart, results → Rematch / Swap Sides).
+  P.restartMatch = function () {
+    const o = Object.assign({}, this.session ? this.session.opts : this.matchOptions());
+    this.startMatch(undefined, o);
+  };
+
+  P.startTutorial = function () {
+    this.swapSides = false;
+    this.startMatch(undefined, {
+      stageId: 'meadow', mode: 'tutorial', winScore: 0, bestOf: 1, timeLimit: 0, cpuLevel: null, rules: 'standard', chaos: 'lowgrav', tutorial: true,
+    });
+  };
+
+  // Tutorial: advance when the current task has really been done in the match.
+  P.tutorialUpdate = function () {
+    const s = this.session;
+    const tut = s.tut;
+    const w = s.world;
+    const me = w.players[0];
+    if (tut.flash > 0) tut.flash--;
+    if (tut.done || w.phase !== 'playing') return;
+    tut.t++;
+    const step = SG.TUTORIAL[tut.step];
+    let ok = false;
+    if (step === 'move') {
+      tut.walked += Math.abs(me.x - me.px);
+      ok = tut.walked >= 160;
+    } else if (step === 'jump') ok = tut.jumps >= 2;
+    else if (step === 'platform') ok = me.onGround && me.riding >= 0;
+    else if (step === 'dodge') ok = tut.dashes >= 2;
+    else if (step === 'stomp') ok = me.score >= 1;
+    else if (step === 'item') {
+      ok = !!tut.gotItem;
+      if (!ok && !w.item) {
+        const spot = SG.itemSpots(w.stage)[0];
+        SG.spawnItem(w, 'speed', spot.x, spot.y, true);
+      }
+    }
+    if (!ok) return;
+    tut.step++;
+    tut.flash = 50;
+    tut.t = 0;
+    tut.jumps = 0;
+    tut.dashes = 0;
+    if (tut.step >= SG.TUTORIAL.length) {
+      tut.done = true;
+      this.announceUnlocks(SG.completeTutorial(this.profile));
+      this.saveProfile();
+      this.hooks.sfx('victory');
+    } else this.hooks.sfx('step');
+  };
+
+  // Lifetime records and unlocks (not for practice / tutorial).
+  P.recordResult = function () {
+    const s = this.session;
+    if (s.recorded) return;
+    s.recorded = true;
+    const w = s.world;
+    const mode = s.online ? 'online' : s.opts.mode;
+    const slots = s.online ? [s.online.slot] : mode === 'versus' ? [0, 1] : [0];
+    const keys = SG.recordMatch(this.profile, { mode, cpuLevel: s.opts.cpuLevel, winner: w.matchWinner, slots, stats: w.stats });
+    this.saveProfile();
+    this.announceUnlocks(keys);
   };
 
   P.endSession = function () {
@@ -1731,11 +2714,11 @@
   // In single-player and online modes the one local player may use either set.
   P.humanInput = function (i) {
     const s = this.session;
-    const solo = !!(s && (s.ai || s.online));
+    const solo = !!(s && (s.ai || s.online || s.solo));
     const srcs = solo && i === 0 ? [0, 1] : [i];
     const k = this.keys;
     const pr = this.pressed;
-    const inp = { left: false, right: false, jumpHeld: false, jumpPressed: false };
+    const inp = { left: false, right: false, jumpHeld: false, jumpPressed: false, dodgePressed: false };
     for (const src of srcs) {
       const b = this.settings.keys[src === 0 ? 'p1' : 'p2'];
       const pad = 'Pad' + src;
@@ -1743,10 +2726,12 @@
       const L = [b.left, pad + 'Left', touch + 'Left'];
       const R = [b.right, pad + 'Right', touch + 'Right'];
       const J = [b.jump, pad + 'A', pad + 'B', touch + 'Jump'];
+      const D = [b.dodge, pad + 'X', touch + 'Dodge'];
       inp.left = inp.left || L.some((c) => k[c]);
       inp.right = inp.right || R.some((c) => k[c]);
       inp.jumpHeld = inp.jumpHeld || J.some((c) => k[c]);
       inp.jumpPressed = inp.jumpPressed || J.some((c) => pr[c]);
+      inp.dodgePressed = inp.dodgePressed || D.some((c) => pr[c]);
     }
     return inp;
   };
@@ -1757,7 +2742,7 @@
     const w = s.world;
     if (withInput) {
       const i0 = this.humanInput(0);
-      const i1 = s.ai ? s.ai.think(w, 1) : this.humanInput(1);
+      const i1 = s.ai ? s.ai.think(w, 1) : s.solo ? SG.NO_INPUT : this.humanInput(1);
       s.aiInput = s.ai ? i1 : SG.NO_INPUT;
       return [i0, i1];
     }
@@ -1773,6 +2758,9 @@
     SG.stepWorld(w, inputs);
     for (const ev of w.events) this.onWorldEvent(ev);
     this.hooks.onWorldEvents(w.events, s);
+    if (s.tut) this.tutorialUpdate();
+    if (s.hint > 0 && w.phase !== 'countdown') s.hint--;
+    if (w.phase === 'matchEnd' && !s.recorded) this.recordResult();
     this.hooks.onTick(s);
     if (w.phase === 'matchEnd' && !s.resultsShown && w.phaseTimer >= 20) {
       s.resultsShown = true;
@@ -1787,10 +2775,29 @@
       case 'count': sfx('count', { n: ev.n }); break;
       case 'go': sfx('go'); break;
       case 'roundStart': sfx('count', { n: 3 }); break;
-      case 'jump': sfx('jump', { who: ev.who }); break;
+      case 'jump':
+        sfx('jump', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.jumps++;
+        break;
       case 'land': if (ev.speed > 2) sfx('land', { who: ev.who, speed: ev.speed }); break;
       case 'bump': sfx('bump'); break;
       case 'stomp': sfx('stomp', { who: ev.top }); sfx('respawn'); break;
+      case 'dash':
+        sfx('dash', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.dashes++;
+        break;
+      case 'evade': sfx('evade', { who: ev.who }); break;
+      case 'shieldBreak': sfx('shieldBreak', { who: ev.bottom }); break;
+      case 'itemSpawn': sfx('itemSpawn'); break;
+      case 'pickup':
+        sfx('pickup', { who: ev.who });
+        if (s.tut && ev.who === 0) s.tut.gotItem = true;
+        break;
+      case 'itemContested': case 'itemExpire': sfx('itemGone'); break;
+      case 'eventWarn': sfx('warn'); break;
+      case 'eventStart': sfx('ev_' + ev.kind); break;
+      case 'zap': sfx('zapHit', { who: ev.who }); break;
+      case 'callout': sfx('callout', { who: ev.who }); break;
       case 'score': {
         const w = s.world;
         const ws = w.opts.winScore;
@@ -1836,7 +2843,7 @@
 
   P.onlineOpts = function () {
     const o = this.matchOptions();
-    return SG.sanitizeOnlineOpts({ stageId: o.stageId, winScore: o.winScore, bestOf: o.bestOf, timeLimit: o.timeLimit });
+    return SG.sanitizeOnlineOpts({ stageId: o.stageId, winScore: o.winScore, bestOf: o.bestOf, timeLimit: o.timeLimit, rules: o.rules, chaos: o.chaos });
   };
 
   // intent: 'create' | 'join'
@@ -1844,7 +2851,7 @@
     this.netClose();
     const n = {
       intent, phase: 'connecting', code: code || '', urls: [], slot: -1, rtt: -1,
-      votes: [false, false], pausedBy: -1, press: 0, sentPress: 0, lastBits: -1, conn: null, closing: false,
+      votes: [false, false], pausedBy: -1, press: 0, sentPress: 0, dodges: 0, sentDodges: 0, lastBits: -1, conn: null, closing: false,
     };
     this.net = n;
     const conn = this.hooks.netConnect
@@ -1984,7 +2991,7 @@
     const opts = SG.sanitizeOnlineOpts(msg.opts);
     const world = SG.createWorld(opts);
     this.session = {
-      opts, world, ai: null, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT,
+      opts, world, ai: null, resultsShown: false, musicStopped: false, aiInput: SG.NO_INPUT, recorded: false, solo: true, tut: null, hint: 0,
       online: { slot: msg.you, queue: [], history: [], hashes: new Map(), started: false, n: 0, stalls: 0, desyncs: 0, resyncs: 0 },
     };
     n.phase = 'match';
@@ -2014,11 +3021,13 @@
     // 1) send this device's input (nothing is held while a menu is open over the match)
     const inp = this.top() === 'play' ? this.humanInput(0) : SG.NO_INPUT;
     if (inp.jumpPressed) n.press++;
+    if (inp.dodgePressed) n.dodges++;
     const bits = SG.packHeld(inp);
-    if (bits !== n.lastBits || n.press !== n.sentPress) {
-      n.conn.send({ t: 'in', b: bits, p: n.press });
+    if (bits !== n.lastBits || n.press !== n.sentPress || n.dodges !== n.sentDodges) {
+      n.conn.send({ t: 'in', b: bits, p: n.press, d: n.dodges });
       n.lastBits = bits;
       n.sentPress = n.press;
+      n.sentDodges = n.dodges;
     }
     // 2) play the server's frames, keeping a small buffer against network jitter
     const NET = SG.NET;
@@ -2111,6 +3120,12 @@
         if (!repeat) this.pause(false);
         return;
       }
+      const s = this.session;
+      if (s && s.tut && s.tut.done && navOf(code) === 'ok' && !repeat) {
+        this.hooks.sfx('select');
+        this.quitToMenu();
+        return;
+      }
       if (!this.keys[code] && !repeat) this.pressed[code] = true;
       this.keys[code] = true;
       return;
@@ -2200,7 +3215,7 @@
       else if (nav === 'ok' && !repeat) {
         g.hooks.sfx('select');
         if (g.settings.setup.mode === 'online') g.onlineCreate();
-        else g.startMatch();
+        else { g.swapSides = false; g.startMatch(); }
       }
       else if (nav === 'back' && !repeat) { g.hooks.sfx('back'); g.back(); }
       return;
@@ -2248,22 +3263,26 @@
   // Two clusters when two people share one touch screen, otherwise one big layout for one player.
   P.touchButtons = function () {
     const s = this.session;
-    const shared = !!(s && !s.ai && !s.online);
+    const shared = !!(s && !s.solo && !s.online);
+    const dodge = !!(s && s.world.stage.dodge);
     const VW = C.VIEW_W;
     const VH = C.VIEW_H;
     const b = [];
     if (shared) {
       const y = VH - 34;
-      b.push({ code: 'Touch0Left', x: 46, y, r: 27, icon: 'left', who: 0 });
-      b.push({ code: 'Touch0Right', x: 112, y, r: 27, icon: 'right', who: 0 });
-      b.push({ code: 'Touch0Jump', x: 190, y, r: 30, icon: 'jump', who: 0 });
-      b.push({ code: 'Touch1Jump', x: VW - 190, y, r: 30, icon: 'jump', who: 1 });
-      b.push({ code: 'Touch1Left', x: VW - 112, y, r: 27, icon: 'left', who: 1 });
-      b.push({ code: 'Touch1Right', x: VW - 46, y, r: 27, icon: 'right', who: 1 });
+      b.push({ code: 'Touch0Left', x: 42, y, r: 26, icon: 'left', who: 0 });
+      b.push({ code: 'Touch0Right', x: 104, y, r: 26, icon: 'right', who: 0 });
+      b.push({ code: 'Touch0Jump', x: 176, y, r: 30, icon: 'jump', who: 0 });
+      if (dodge) b.push({ code: 'Touch0Dodge', x: 176, y: y - 66, r: 22, icon: 'dodge', who: 0 });
+      b.push({ code: 'Touch1Jump', x: VW - 176, y, r: 30, icon: 'jump', who: 1 });
+      if (dodge) b.push({ code: 'Touch1Dodge', x: VW - 176, y: y - 66, r: 22, icon: 'dodge', who: 1 });
+      b.push({ code: 'Touch1Left', x: VW - 104, y, r: 26, icon: 'left', who: 1 });
+      b.push({ code: 'Touch1Right', x: VW - 42, y, r: 26, icon: 'right', who: 1 });
     } else {
       b.push({ code: 'Touch0Left', x: 56, y: VH - 42, r: 36, icon: 'left', who: 0 });
       b.push({ code: 'Touch0Right', x: 146, y: VH - 42, r: 36, icon: 'right', who: 0 });
       b.push({ code: 'Touch0Jump', x: VW - 72, y: VH - 46, r: 42, icon: 'jump', who: 0 });
+      if (dodge) b.push({ code: 'Touch0Dodge', x: VW - 170, y: VH - 38, r: 30, icon: 'dodge', who: 0 });
     }
     b.push({ code: 'TouchPause', x: VW / 2, y: VH - 22, r: 17, icon: 'pause', who: -1 });
     return b;
@@ -2444,6 +3463,22 @@
     respawn: [100, () => { [523, 659, 784].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.1, vol: 0.06, delay: i * 0.04 })); }],
     suddenDeath: [500, () => { for (let i = 0; i < 3; i++) tone({ type: 'sawtooth', f0: 330, f1: 660, dur: 0.18, vol: 0.08, delay: i * 0.22 }); }],
     roundWin: [300, () => { [659, 784, 988, 1319].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.14, vol: 0.09, delay: i * 0.09 })); }],
+    // v1.2: dodge, pickups, events, call-outs, unlocks
+    dash: [60, (o) => noise({ dur: 0.14, vol: 0.12, filter: 'bandpass', freq: 900, freq1: 3200, q: 1.2, pan: panFor(o.who) })],
+    evade: [120, (o) => { const p = panFor(o.who); tone({ type: 'triangle', f0: 1200, f1: 1800, dur: 0.1, vol: 0.08, pan: p }); tone({ type: 'triangle', f0: 1600, f1: 2400, dur: 0.1, vol: 0.06, delay: 0.06, pan: p }); }],
+    shieldBreak: [100, (o) => { const p = panFor(o.who); noise({ dur: 0.3, vol: 0.18, filter: 'highpass', freq: 2500, pan: p }); [2093, 1568, 1319].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.12, vol: 0.07, delay: i * 0.05, pan: p })); }],
+    itemSpawn: [300, () => { [1319, 1760, 2093].forEach((f, i) => tone({ type: 'sine', f0: f, dur: 0.12, vol: 0.05, delay: i * 0.07 })); }],
+    pickup: [100, (o) => { const p = panFor(o.who); [784, 988, 1175, 1568].forEach((f, i) => tone({ type: 'square', f0: f, dur: 0.08, vol: 0.07, delay: i * 0.045, pan: p })); }],
+    itemGone: [150, () => tone({ type: 'triangle', f0: 660, f1: 220, dur: 0.18, vol: 0.08 })],
+    warn: [400, () => { for (let i = 0; i < 2; i++) tone({ type: 'square', f0: 988, dur: 0.09, vol: 0.07, delay: i * 0.16 }); }],
+    ev_wind: [400, () => noise({ dur: 1.4, vol: 0.12, filter: 'bandpass', freq: 400, freq1: 1400, q: 0.6 })],
+    ev_drop: [400, () => { noise({ dur: 0.6, vol: 0.2, freq: 500, freq1: 80 }); tone({ type: 'sine', f0: 90, f1: 40, dur: 0.6, vol: 0.25 }); }],
+    ev_bass: [400, () => { tone({ type: 'sine', f0: 110, f1: 32, dur: 0.55, vol: 0.45 }); noise({ dur: 0.25, vol: 0.12, freq: 300 }); }],
+    ev_zap: [400, () => { noise({ dur: 0.5, vol: 0.3, filter: 'highpass', freq: 1500, freq1: 300 }); tone({ type: 'sawtooth', f0: 1800, f1: 90, dur: 0.35, vol: 0.12 }); }],
+    zapHit: [100, (o) => tone({ type: 'sawtooth', f0: 600, f1: 1400, dur: 0.18, vol: 0.1, pan: panFor(o.who) })],
+    callout: [150, (o) => { const p = panFor(o.who); tone({ type: 'square', f0: 1319, dur: 0.06, vol: 0.06, delay: 0.2, pan: p }); tone({ type: 'square', f0: 1760, dur: 0.12, vol: 0.06, delay: 0.26, pan: p }); }],
+    step: [150, () => { tone({ type: 'sine', f0: 1047, dur: 0.1, vol: 0.1 }); tone({ type: 'sine', f0: 1568, dur: 0.16, vol: 0.1, delay: 0.08 }); }],
+    unlock: [500, () => { [784, 1047, 1319, 1568, 2093].forEach((f, i) => tone({ type: 'triangle', f0: f, dur: 0.14, vol: 0.09, delay: i * 0.07 })); }],
     victory: [800, () => {
       const seq = [['C5', 0, 0.12], ['E5', 0.12, 0.12], ['G5', 0.24, 0.12], ['C6', 0.36, 0.3], ['A5', 0.72, 0.12], ['B5', 0.84, 0.12], ['C6', 0.96, 0.7]];
       for (const [n, t, d] of seq) {
@@ -2609,11 +3644,14 @@
   'use strict';
   const SG = root.SG;
 
+  // Default colours (HUD accents). The fighters themselves use the selected colour set (SG.palFor).
   const PAL = [
     { body: '#ea3f3a', shade: '#b4232a', light: '#ff9a87', ink: '#3a0b10', crest: '#ffb43c', crestTip: '#fff1a8', belly: '#ffd2c6', name: 'Ember' },
     { body: '#2f86ea', shade: '#1b56b0', light: '#9fd0ff', ink: '#0a1d3d', crest: '#7fe7ff', crestTip: '#e8fdff', belly: '#cfe7ff', name: 'Tide' },
   ];
   SG.PALETTE = PAL;
+  const palOf = (i) => (SG.palFor ? SG.palFor(i) : PAL[i]);
+  SG.ITEM_COLORS = { speed: '#ffb21e', shield: '#5ff0ff', jump: '#7cff6b' };
 
   // ============================================================== particles
   const MAX_PARTS = 420;
@@ -2623,6 +3661,7 @@
     flash: 0,
     flashColor: '#fff',
     ghosts: [],
+    reduced: false, // "Visual Effects: Reduced" → about half the particles, no full-screen flashes
     rng: SG.makeRng(12345),
     clear() {
       this.parts.length = 0;
@@ -2631,8 +3670,14 @@
       this.flash = 0;
     },
     add(p) {
+      if (this.reduced && p.k !== 'text' && this.rng() < 0.5) return;
       if (this.parts.length >= MAX_PARTS) this.parts.shift();
       this.parts.push(p);
+    },
+    doFlash(amount, color) {
+      if (this.reduced) return;
+      this.flash = Math.max(this.flash, amount);
+      this.flashColor = color || '#fff';
     },
     r(a, b) { return a + (b - a) * this.rng(); },
     dust(x, y, n, spread, color) {
@@ -2650,11 +3695,13 @@
         this.add({ k: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, g: 0.12, life: this.r(18, 32), max: 32, size: this.r(2, 4), color });
       }
     },
-    stars(x, y, n) {
+    stars(x, y, n, kind) {
+      // kind: 'star' (default stomp), 'heart', 'bolt'
       for (let i = 0; i < n; i++) {
         const a = -Math.PI / 2 + this.r(-1.3, 1.3);
         const s = this.r(2.5, 5);
-        this.add({ k: 'star', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.15, life: this.r(28, 40), max: 40, size: this.r(5, 8), rot: this.r(0, 6), vr: this.r(-0.3, 0.3), color: '#ffe066' });
+        const col = kind === 'heart' ? (i % 2 ? '#ff6b9a' : '#ffb0cc') : kind === 'bolt' ? (i % 2 ? '#fff36b' : '#8ff6ff') : '#ffe066';
+        this.add({ k: kind || 'star', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.15, life: this.r(28, 40), max: 40, size: this.r(5, 8), rot: this.r(-0.5, 0.5), vr: this.r(-0.2, 0.2), color: col });
       }
     },
     ring(x, y, color, size, life) {
@@ -2669,8 +3716,19 @@
         this.add({ k: 'conf', x: this.r(x0, x1), y: y + this.r(-60, 0), vx: this.r(-1.5, 1.5), vy: this.r(-1, 2), g: 0.05, drag: 0.98, life: this.r(120, 200), max: 200, size: this.r(4, 8), rot: this.r(0, 6), vr: this.r(-0.25, 0.25), color: cols[i % cols.length] });
       }
     },
-    trail(x, y, index) {
-      this.add({ k: 'trail', x, y, vx: 0, vy: 0, g: 0, life: 10, max: 10, size: 1, color: PAL[index].light, who: index });
+    popConfetti(x, y, n) {
+      const cols = ['#ff5a5a', '#ffd23f', '#3fd5ff', '#7cff6b', '#ff7ae6'];
+      for (let i = 0; i < n; i++) {
+        const a = this.r(-Math.PI, 0);
+        const s = this.r(2, 5.5);
+        this.add({ k: 'conf', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, g: 0.12, drag: 0.97, life: this.r(40, 70), max: 70, size: this.r(4, 7), rot: this.r(0, 6), vr: this.r(-0.3, 0.3), color: cols[i % cols.length] });
+      }
+    },
+    trail(x, y, index, color) {
+      this.add({ k: 'trail', x, y, vx: 0, vy: 0, g: 0, life: 10, max: 10, size: 1, color: color || palOf(index).light, who: index });
+    },
+    streak(x, y, dir, color) {
+      this.add({ k: 'streak', x, y, vx: dir * this.r(3, 5), vy: 0, g: 0, life: 16, max: 16, size: this.r(10, 22), color: color || 'rgba(255,255,255,0.8)' });
     },
     ghost(x, y, index, facing) {
       this.ghosts.push({ x, y, index, facing, t: 0 });
@@ -2709,15 +3767,31 @@
             starPath(ctx, p.x, p.y, p.size, p.rot);
             ctx.fill();
             break;
+          case 'heart':
+            heartPath(ctx, p.x, p.y, p.size, p.rot);
+            ctx.fill();
+            break;
+          case 'bolt':
+            boltPath(ctx, p.x, p.y, p.size * 1.3, p.rot);
+            ctx.fill();
+            break;
           case 'ring':
             ctx.lineWidth = 3 * a + 0.5;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.size * (1 - a) + 6, 0, Math.PI * 2);
             ctx.stroke();
             break;
+          case 'streak':
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - Math.sign(p.vx) * p.size, p.y);
+            ctx.stroke();
+            break;
           case 'text':
             ctx.font = `900 ${p.size}px "Trebuchet MS", "Segoe UI", sans-serif`;
             ctx.textAlign = 'center';
+            ctx.textBaseline = 'alphabetic';
             ctx.lineWidth = 4;
             ctx.strokeStyle = 'rgba(0,0,0,0.7)';
             ctx.strokeText(p.str, p.x, p.y);
@@ -2755,6 +3829,29 @@
   }
   SG.starPath = starPath;
 
+  function heartPath(ctx, x, y, r, rot) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot || 0);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.9);
+    ctx.bezierCurveTo(-r * 1.4, -r * 0.1, -r * 0.6, -r * 1.2, 0, -r * 0.45);
+    ctx.bezierCurveTo(r * 0.6, -r * 1.2, r * 1.4, -r * 0.1, 0, r * 0.9);
+    ctx.closePath();
+    ctx.restore();
+  }
+  SG.heartPath = heartPath;
+
+  function boltPath(ctx, x, y, r, rot) {
+    const pts = [[-0.2, -1], [0.45, -1], [0.1, -0.15], [0.5, -0.15], [-0.35, 1], [-0.05, 0.15], [-0.45, 0.15]];
+    const c = Math.cos(rot || 0);
+    const s = Math.sin(rot || 0);
+    ctx.beginPath();
+    for (const [px, py] of pts) ctx.lineTo(x + (px * c - py * s) * r, y + (px * s + py * c) * r);
+    ctx.closePath();
+  }
+  SG.boltPath = boltPath;
+
   function roundRect(ctx, x, y, w, h, r) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
@@ -2765,6 +3862,53 @@
     ctx.closePath();
   }
   SG.roundRect = roundRect;
+
+  // ============================================================== item icons (HUD + world)
+  // kind: 'speed' (lightning boot), 'shield' (bubble), 'jump' (spring)
+  SG.drawItemIcon = function (ctx, kind, x, y, r) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (kind === 'speed') {
+      ctx.fillStyle = '#fff6c8';
+      boltPath(ctx, 0, 0, r * 0.85, 0.25);
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.strokeStyle = '#7a3c00';
+      ctx.stroke();
+    } else if (kind === 'shield') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.quadraticCurveTo(r * 0.8, -r * 0.7, r * 0.7, -r * 0.1);
+      ctx.quadraticCurveTo(r * 0.55, r * 0.6, 0, r * 0.9);
+      ctx.quadraticCurveTo(-r * 0.55, r * 0.6, -r * 0.7, -r * 0.1);
+      ctx.quadraticCurveTo(-r * 0.8, -r * 0.7, 0, -r * 0.85);
+      ctx.fillStyle = '#e8feff';
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, r * 0.12);
+      ctx.strokeStyle = '#0b4a5a';
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#eaffea';
+      ctx.lineWidth = Math.max(2, r * 0.18);
+      ctx.beginPath();
+      for (let i = 0; i <= 3; i++) {
+        const yy = r * 0.6 - i * r * 0.4;
+        ctx.moveTo(-r * 0.55, yy);
+        ctx.lineTo(r * 0.55, yy - r * 0.2);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#eaffea';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.95);
+      ctx.lineTo(r * 0.45, -r * 0.45);
+      ctx.lineTo(-r * 0.45, -r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  };
 
   // ============================================================== per-player animation state
   SG.createVis = function (index) {
@@ -2778,20 +3922,26 @@
     let target = 1;
     if (air) target = p.vy < 0 ? 1 + Math.min(-p.vy, 12) / 70 : 1 + Math.min(p.vy, 14) / 90;
     else if (p.vx === 0 && !v.result) target = 1 + Math.sin(v.t * 0.08) * 0.02; // idle breathing
+    if (p.dash > 0) target = 0.82; // dash: stretched forward
     v.vsy += (target - v.sy) * 0.28;
     v.vsy *= 0.72;
     v.sy += v.vsy;
     v.sy = SG.clamp(v.sy, 0.55, 1.35);
-    if (!air && p.vx !== 0) v.walk += 0.32;
+    if (!air && p.vx !== 0) v.walk += Math.abs(p.vx) > 4.5 ? 0.42 : 0.32;
     else v.walk *= 0.8;
-    v.lean += ((p.vx / 4) * 0.09 - v.lean) * 0.25;
+    v.lean += ((SG.clamp(p.vx, -6, 6) / 4) * 0.09 - v.lean) * 0.25;
     v.eyeY += ((air ? (p.vy < 0 ? -1.5 : 1.5) : 0) - v.eyeY) * 0.3;
     if (v.happy > 0) v.happy--;
     if (v.hurt > 0) v.hurt--;
     if (v.spawn > 0) v.spawn--;
     if (--v.blinkT <= 0) { v.blink = 7; v.blinkT = 150 + ((v.t * 37) % 120); }
     if (v.blink > 0) v.blink--;
-    if (air && p.vy > 7 && v.t % 2 === 0) FX.trail(p.x, p.y, p.index);
+    if (v.fx !== false) {
+      if (air && p.vy > 7 && v.t % 2 === 0) FX.trail(p.x, p.y, p.index);
+      if (p.dash > 0) FX.trail(p.x, p.y, p.index, '#ffffff');
+      else if (p.effect === 'speed' && p.vx !== 0 && v.t % 3 === 0) FX.trail(p.x, p.y, p.index, SG.ITEM_COLORS.speed);
+      if (p.effect === 'jump' && air && p.vy < 0 && v.t % 3 === 0) FX.dust(p.x + p.w / 2, p.y + p.h, 1, 6, SG.ITEM_COLORS.jump);
+    }
     if (phase === 'countdown') v.result = null;
   };
 
@@ -2813,32 +3963,78 @@
       case 'respawn':
         v.spawn = 20; v.hurt = 0; v.sy = 1; v.vsy = 0;
         break;
+      case 'hurt':
+        v.hurt = 30;
+        break;
       default:
         break;
     }
   };
 
+  // One cartoon arm from the shoulder: a = angle from straight down (outward positive), optional elbow bend.
+  function arm(ctx, pal, side, a, bend, len) {
+    const L = len || 11;
+    const sx = side * 14;
+    const sy = -22;
+    const ex = sx + Math.sin(a) * side * L * (bend ? 0.6 : 1);
+    const ey = sy + Math.cos(a) * L * (bend ? 0.6 : 1);
+    let hx = ex;
+    let hy = ey;
+    if (bend) {
+      hx = ex + Math.sin(a + bend) * side * L * 0.6;
+      hy = ey + Math.cos(a + bend) * L * 0.6;
+    }
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = pal.ink;
+    ctx.lineWidth = 7.5;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    if (bend) ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.strokeStyle = pal.body;
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+    ctx.fillStyle = pal.belly;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = pal.ink;
+    ctx.stroke();
+  }
+
   // ============================================================== drawing
   // (x, y) = hitbox top-left in world coordinates. Drawn anchored at feet centre.
+  // opts: { alpha, outline (high-contrast mode), pose (victory pose id) }
   SG.drawFighter = function (ctx, p, v, x, y, opts) {
-    const pal = PAL[p.index];
+    const pal = palOf(p.index);
+    const o = opts || {};
     const cx = x + p.w / 2;
     const by = y + p.h;
     let sy = v.sy;
     let hop = 0;
+    let spin = 0;
     let mood = 'normal';
-    if (v.result === 'win') { hop = -Math.abs(Math.sin(v.t * 0.16)) * 12; mood = 'happy'; }
+    const pose = v.result === 'win' ? o.pose || v.pose || 'cheer' : null;
+    if (pose === 'cheer') { hop = -Math.abs(Math.sin(v.t * 0.16)) * 12; mood = 'happy'; }
+    else if (pose === 'spin') { spin = v.t * 0.22; hop = -6 - Math.abs(Math.sin(v.t * 0.11)) * 4; mood = 'happy'; }
+    else if (pose === 'flex') { sy = 1 + Math.sin(v.t * 0.2) * 0.03; mood = 'happy'; }
     else if (v.result === 'lose') { sy = 0.88; mood = 'sad'; }
     if (v.happy > 0) mood = 'happy';
     if (!p.onGround && p.vy > 8) mood = mood === 'happy' ? mood : 'fierce';
+    if (p.stun > 0) mood = 'dizzy';
     const sx = 1 + (1 - sy) * 0.9;
     let alpha = 1;
     if (p.invuln > 0) alpha = Math.floor(p.invuln / 5) % 2 === 0 ? 0.35 : 1; // Day 1 blink rhythm, readable
     let pop = 1;
     if (v.spawn > 0) pop = 1 - Math.pow(v.spawn / 20, 2) * 0.6;
+    const f = p.facing || 1;
+    const air = !p.onGround;
 
     ctx.save();
-    ctx.globalAlpha = alpha * (opts && opts.alpha !== undefined ? opts.alpha : 1);
+    ctx.globalAlpha = alpha * (o.alpha !== undefined ? o.alpha : 1);
     // ground shadow
     if (p.onGround) {
       ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -2847,13 +4043,28 @@
       ctx.fill();
     }
     ctx.translate(cx, by + hop);
-    ctx.rotate(v.lean);
+    ctx.rotate(v.lean + (p.dash > 0 ? f * 0.18 : 0));
     ctx.scale(sx * pop, sy * pop);
-    const f = p.facing || 1;
+    if (spin) {
+      ctx.translate(0, -22);
+      ctx.rotate(spin);
+      ctx.translate(0, 22);
+    }
+
+    // jump boost: glowing spring under the feet
+    if (p.effect === 'jump') {
+      ctx.strokeStyle = SG.ITEM_COLORS.jump;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        ctx.moveTo(-8, 1 + i * 3);
+        ctx.lineTo(8, i * 3 - 0.5);
+      }
+      ctx.stroke();
+    }
 
     // feet
     const step = Math.sin(v.walk);
-    const air = !p.onGround;
     ctx.fillStyle = pal.ink;
     for (const side of [-1, 1]) {
       const ph = side * step;
@@ -2862,6 +4073,17 @@
       ctx.beginPath();
       ctx.ellipse(fx + f * 2, fy, 7, 4, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // high-contrast outline (accessibility): P1 solid white, P2 dashed yellow
+    if (o.outline) {
+      ctx.save();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = p.index === 0 ? '#ffffff' : '#ffe14a';
+      if (p.index === 1) ctx.setLineDash([6, 4]);
+      roundRect(ctx, -19, -44, 38, 43, 17);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // crest (silhouette identifier) — Ember: flame tuft · Tide: wave curl
@@ -2905,9 +4127,24 @@
       ctx.fill();
     }
 
+    // arms (pose by state)
+    let armA = 0.3 + Math.sin(v.t * 0.08) * 0.05;
+    let armB = null; // per-side override
+    let bend = 0;
+    if (pose === 'cheer') armA = Math.PI - 0.45 + Math.sin(v.t * 0.3) * 0.3;
+    else if (pose === 'spin') armA = Math.PI / 2;
+    else if (pose === 'flex') { armA = Math.PI / 2 + 0.1; bend = 1.5 + Math.sin(v.t * 0.2) * 0.15; }
+    else if (v.result === 'lose') armA = 0.08;
+    else if (p.stun > 0) armA = 1.6 + Math.sin(v.t * 0.9) * 0.9;
+    else if (p.dash > 0) armA = 2.1;
+    else if (air) armA = p.vy < 0 ? 2.5 : 1.5 + Math.sin(v.t * 0.5) * 0.25;
+    else if (p.vx !== 0) armB = (side) => 0.35 + side * f * Math.sin(v.walk) * 0.7;
+    const armAt = (side) => (armB ? armB(side) : armA);
+
     // body
     const top = -42;
     const bottom = -3;
+    arm(ctx, pal, -f, armAt(-f), bend); // far arm behind the body
     ctx.fillStyle = pal.body;
     roundRect(ctx, -17, top, 34, bottom - top, 15);
     ctx.fill();
@@ -2969,6 +4206,17 @@
       ctx.beginPath();
       ctx.arc(ex, ey + 6, 4, 0.15 * Math.PI, 0.85 * Math.PI);
       ctx.stroke();
+    } else if (mood === 'dizzy') {
+      ctx.lineWidth = 2.2;
+      for (const s of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(ex + s * 6 - 3, ey - 3); ctx.lineTo(ex + s * 6 + 3, ey + 3);
+        ctx.moveTo(ex + s * 6 + 3, ey - 3); ctx.lineTo(ex + s * 6 - 3, ey + 3);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(ex, ey + 8, 3, 2.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (v.blink > 0 && mood !== 'fierce') {
       ctx.lineWidth = 2.4;
       for (const s of [-1, 1]) {
@@ -3021,12 +4269,48 @@
         ctx.stroke();
       }
     }
+    arm(ctx, pal, f, armAt(f), bend); // near arm in front
+
+    // shield bubble (blinks during its last 1.5 s)
+    if (p.effect === 'shield' && !(p.effectT < 90 && Math.floor(p.effectT / 6) % 2 === 0)) {
+      const pulse = 1 + Math.sin(v.t * 0.15) * 0.04;
+      const g = ctx.createRadialGradient(0, -24, 8, 0, -24, 33 * pulse);
+      g.addColorStop(0, 'rgba(95,240,255,0)');
+      g.addColorStop(0.75, 'rgba(95,240,255,0.18)');
+      g.addColorStop(1, 'rgba(200,255,255,0.55)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, -24, 33 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(220,255,255,0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     ctx.restore();
+
+    // stunned: sparks circling the head (screen-upright)
+    if (p.stun > 0) {
+      ctx.save();
+      ctx.fillStyle = '#fff36b';
+      for (let i = 0; i < 3; i++) {
+        const a = v.t * 0.35 + (i * Math.PI * 2) / 3;
+        starPath(ctx, cx + Math.cos(a) * 16, by - 62 + Math.sin(a) * 4, 4, a);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    // high-contrast marker above the head (works even with player tags off)
+    if (o.outline) {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      SG.drawEmblem(ctx, p.index, cx, by + hop - 74, 6);
+      ctx.restore();
+    }
   };
 
   // Squashed "pancake" left behind where a fighter was stomped (then poofs).
   function drawGhost(ctx, g) {
-    const pal = PAL[g.index];
+    const pal = palOf(g.index);
     const k = g.t / 34;
     ctx.save();
     ctx.globalAlpha = 1 - k;
@@ -3054,7 +4338,7 @@
 
   // Small emblem used in HUD/labels.
   SG.drawEmblem = function (ctx, index, x, y, r) {
-    const pal = PAL[index];
+    const pal = palOf(index);
     ctx.fillStyle = pal.body;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 2;
@@ -3159,6 +4443,13 @@
       ground: '#23243a', groundDark: '#17182a', top: '#ff3df5', topLight: '#ff9cf9',
       plat: '#353a66', platDark: '#1e2142', platTop: '#39f3ff', platTopLight: '#c4fcff',
       mover: '#41306e', moverTop: '#ff5cf2', rail: 'rgba(255,92,242,0.28)',
+    },
+    storm: {
+      sky: ['#11161f', '#232c3b', '#3a4556'],
+      far: '#1a212d', mid: '#262f3d', farAmp: 0, midAmp: 0,
+      ground: '#3b414b', groundDark: '#2a2f37', top: '#8a96a8', topLight: '#c7d2e0',
+      plat: '#4a515c', platDark: '#2b3038', platTop: '#9aa7b8', platTopLight: '#dfe7f2',
+      mover: '#5a5240', moverTop: '#e0b04a', rail: 'rgba(224,176,74,0.3)', rod: '#e0b04a',
     },
   };
   SG.THEMES = THEMES;
@@ -3316,6 +4607,36 @@
       ctx.fill();
       skyline(ctx, cam, 0.15, groundScreen - 10, th.far, 3, null, time);
       skyline(ctx, cam, 0.4, groundScreen, th.mid, 9, ['#ffd75e', '#5ef0ff'], time);
+    } else if (theme === 'storm') {
+      // heavy cloud bands, distant sheet lightning (deterministic flicker), dim city and rain
+      const flick = SG.hash01(Math.floor(time / 9)) > 0.985 || SG.hash01(Math.floor(time / 9) + 3) > 0.993;
+      if (flick && !SG.FX.reduced) {
+        ctx.fillStyle = 'rgba(200,215,255,0.22)';
+        ctx.fillRect(0, 0, VW, VH);
+      }
+      for (let i = 0; i < 6; i++) {
+        const cxp = ((i * 173 + time * (0.25 + i * 0.05)) % (VW + 260)) - 130;
+        const cyp = 26 + (i % 3) * 26;
+        ctx.fillStyle = i % 2 ? 'rgba(58,68,86,0.9)' : 'rgba(44,52,68,0.9)';
+        ctx.beginPath();
+        ctx.ellipse(cxp, cyp, 120, 26, 0, 0, Math.PI * 2);
+        ctx.ellipse(cxp + 70, cyp + 10, 90, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      skyline(ctx, cam, 0.15, groundScreen - 18, th.far, 21, ['#5c6a80', '#3c475a'], time);
+      skyline(ctx, cam, 0.35, groundScreen, th.mid, 27, ['#ffd27a', '#7a8aa3'], time);
+      // rain (screen space)
+      const drops = SG.FX.reduced ? 40 : 110;
+      ctx.strokeStyle = 'rgba(170,195,230,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < drops; i++) {
+        const x = (SG.hash01(i * 7) * (VW + 80) + time * 2.2) % (VW + 80) - 40;
+        const y = (SG.hash01(i * 13 + 5) * VH + time * (9 + (i % 3) * 2)) % VH;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 4, y + 12);
+      }
+      ctx.stroke();
     }
   }
 
@@ -3360,6 +4681,20 @@
       }
     } else if (theme === 'neon') {
       for (let x = Math.floor(x0 / 80) * 80; x < x1; x += 80) ctx.fillRect(x, gy + 26, 40, 4);
+    } else if (theme === 'storm') {
+      // roof panels, vents and puddles
+      for (let x = Math.floor(x0 / 64) * 64; x < x1; x += 64) ctx.fillRect(x, gy + 8, 2, bottom - gy);
+      for (let i = Math.floor(x0 / 160); i * 160 < x1; i++) {
+        ctx.fillStyle = '#23272e';
+        ctx.fillRect(i * 160 + 40, gy + 22, 34, 14);
+        ctx.fillStyle = '#4b525d';
+        for (let k = 0; k < 4; k++) ctx.fillRect(i * 160 + 43 + k * 8, gy + 25, 4, 8);
+        ctx.fillStyle = 'rgba(150,180,220,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(i * 160 + 120, gy + 14, 22, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = th.groundDark;
     } else {
       for (let i = Math.floor(x0 / 37); i * 37 < x1; i++) {
         const h = SG.hash01(i + 7);
@@ -3402,9 +4737,35 @@
     }
   }
 
-  function drawPlatforms(ctx, stage, alpha, time) {
+  // Stage event as the renderer needs it: { kind, phase: 'warn' | 'active', t, targets } or null.
+  function eventView(world) {
+    if (!world || !world.useEvents || !world.ev || world.ev.phase === 'idle') return null;
+    const def = world.stage.def.event;
+    return { kind: def.kind, phase: world.ev.phase, t: world.ev.t, dir: world.ev.dir, targets: def.platforms || [], dur: def.dur };
+  }
+  SG.eventView = eventView;
+
+  function drawPlatforms(ctx, stage, alpha, time, evv) {
     const th = THEMES[stage.def.theme];
     const theme = stage.def.theme;
+    const targeted = (i) => evv && evv.targets.includes(i);
+    // storm: lightning rods on the zap platforms (always visible, so players learn where strikes land)
+    if (theme === 'storm' && stage.def.event) {
+      for (const i of stage.def.event.platforms) {
+        const pl = stage.platforms[i];
+        const rx = pl.x + pl.w / 2;
+        ctx.strokeStyle = th.rod;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(rx, pl.y);
+        ctx.lineTo(rx, pl.y - 26);
+        ctx.stroke();
+        ctx.fillStyle = th.rod;
+        ctx.beginPath();
+        ctx.arc(rx, pl.y - 28, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // motion rails first (show where movers travel → predictable)
     for (const pl of stage.platforms) {
       if (!pl.move) continue;
@@ -3426,12 +4787,40 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    for (const pl of stage.platforms) {
-      const x = pl.px !== undefined ? SG.lerp(pl.px, pl.x, alpha) : pl.x;
-      const y = pl.py !== undefined ? SG.lerp(pl.py, pl.y, alpha) : pl.y;
+    stage.platforms.forEach((pl, idx) => {
+      let x = pl.px !== undefined ? SG.lerp(pl.px, pl.x, alpha) : pl.x;
+      let y = pl.py !== undefined ? SG.lerp(pl.py, pl.y, alpha) : pl.y;
       const moving = !!pl.move;
       const w = pl.w;
       const h = pl.h;
+      const hit = targeted(idx);
+      if (pl.off) {
+        // gone for now: a dashed outline shows where it will come back
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = theme === 'docks' ? 'rgba(255,235,200,0.55)' : 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 2;
+        SG.roundRect(ctx, x, y, w, h, 4);
+        ctx.stroke();
+        ctx.restore();
+        if (theme === 'docks') {
+          // the dock is under the tide: ripples on the surface
+          ctx.strokeStyle = 'rgba(255,230,190,0.6)';
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 3; k++) {
+            const rx = x + w * (0.2 + k * 0.3) + Math.sin(time * 0.1 + k) * 4;
+            ctx.beginPath();
+            ctx.ellipse(rx, y + 4, 9 + ((time + k * 9) % 18) * 0.5, 2.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        return;
+      }
+      if (hit && evv.phase === 'warn' && (evv.kind === 'drop')) {
+        // about to drop / flood: shake and flash
+        x += Math.sin(time * 1.7 + idx) * (1 + evv.t / 60);
+        y += Math.cos(time * 2.1) * 0.6;
+      }
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       ctx.fillRect(x + 3, y + h, w - 6, 4);
       ctx.fillStyle = moving ? th.mover : th.plat;
@@ -3474,8 +4863,134 @@
         }
         ctx.fill();
       }
+      // event overlays on targeted platforms
+      if (hit) {
+        const blink = Math.floor(time / (evv.phase === 'warn' && evv.t > 70 ? 4 : 8)) % 2 === 0;
+        if (evv.phase === 'warn') {
+          ctx.fillStyle = evv.kind === 'zap' ? 'rgba(255,240,90,0.55)' : 'rgba(255,80,60,0.5)';
+          if (blink) { SG.roundRect(ctx, x - 2, y - 2, w + 4, h + 6, 5); ctx.fill(); }
+          SG.drawWarnSign(ctx, x + w / 2, y - 16, 8);
+        } else if (evv.kind === 'zap') {
+          ctx.save();
+          ctx.shadowColor = '#fff36b';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = blink ? 'rgba(255,255,170,0.9)' : 'rgba(140,240,255,0.85)';
+          SG.roundRect(ctx, x - 2, y - 2, w + 4, h + 6, 5);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    });
+  }
+
+  // Lightning from the clouds to a platform (zap event).
+  function drawLightning(ctx, x, y, top, time, seed) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,210,0.95)';
+    ctx.shadowColor = '#9ff6ff';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    let px = x;
+    ctx.moveTo(px, top);
+    const n = 9;
+    for (let i = 1; i <= n; i++) {
+      const yy = top + ((y - top) * i) / n;
+      px = x + (i === n ? 0 : (SG.hash01(seed * 31 + i + Math.floor(time / 3) * 7) - 0.5) * 34);
+      ctx.lineTo(px, yy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Pickup in the world: a sparkle while it is about to appear, then a bobbing bubble.
+  function drawItem(ctx, it, time) {
+    const cx = it.x + it.w / 2;
+    const cy = it.y + it.h / 2;
+    const col = SG.ITEM_COLORS[it.kind];
+    if (it.state === 'warn') {
+      const k = it.t / SG.R.ITEM_WARN;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.4 * k;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14 + (1 - k) * 18, time * 0.05, time * 0.05 + Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = col;
+      SG.starPath(ctx, cx, cy, 4 + k * 4, time * 0.1);
+      ctx.fill();
+      return;
+    }
+    const left = SG.R.ITEM_WARN + SG.R.ITEM_LIFE - it.t;
+    if (left < 120 && Math.floor(left / 6) % 2 === 0) return; // about to vanish: blink
+    const bob = Math.sin(time * 0.08) * 3;
+    ctx.save();
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    SG.drawItemIcon(ctx, it.kind, cx, cy + bob, 9);
+  }
+
+  // Bass speakers at the edges of the neon stage (pulse during the warning, boom on the drop).
+  function drawSpeakers(ctx, stage, evv, time) {
+    const gy = stage.groundY;
+    const beat = evv && evv.phase === 'warn' ? Math.max(0, 1 - ((evv.t % 30) / 30)) * (0.4 + evv.t / 200) : evv && evv.phase === 'active' ? 1 - evv.t / evv.dur : 0;
+    for (const x of [14, stage.width - 50]) {
+      ctx.fillStyle = '#1b1d33';
+      SG.roundRect(ctx, x, gy - 64, 36, 64, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#ff5cf2';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (const [cy, r] of [[gy - 46, 9], [gy - 18, 12]]) {
+        ctx.fillStyle = '#0c0d1a';
+        ctx.beginPath();
+        ctx.arc(x + 18, cy, r + beat * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(57,243,255,${0.4 + beat * 0.6})`;
+        ctx.stroke();
+      }
+    }
+    if (evv && evv.phase === 'active') {
+      const k = evv.t / evv.dur;
+      ctx.strokeStyle = `rgba(255,92,242,${1 - k})`;
+      ctx.lineWidth = 4;
+      for (const x of [32, stage.width - 32]) {
+        ctx.beginPath();
+        ctx.ellipse(x, gy, 40 + k * stage.width * 0.55, 10 + k * 6, 0, Math.PI, 0);
+        ctx.stroke();
+      }
     }
   }
+
+  // Small ⚠ sign used to announce events.
+  SG.drawWarnSign = function (ctx, x, y, r) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = '#1a1030';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y + r * 0.8);
+    ctx.lineTo(x - r, y + r * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1a1030';
+    ctx.fillRect(x - 1, y - r * 0.4, 2, r * 0.65);
+    ctx.fillRect(x - 1, y + r * 0.4, 2, 2);
+  };
 
   // ============================================================== world
   SG.drawWorld = function (ctx, world, cam, vis, alpha, opts) {
@@ -3494,14 +5009,23 @@
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.top);
     drawGround(ctx, stage, cam, time);
-    drawPlatforms(ctx, stage, alpha, time);
+    const evv = eventView(world);
+    if (stage.def.theme === 'neon' && stage.def.event && world.useEvents) drawSpeakers(ctx, stage, evv, time);
+    drawPlatforms(ctx, stage, alpha, time, evv);
+    if (evv && evv.kind === 'zap' && evv.phase === 'active') {
+      for (const i of evv.targets) {
+        const pl = stage.platforms[i];
+        drawLightning(ctx, pl.x + pl.w / 2, pl.y - 28, cam.top - 10, time, i + 1);
+      }
+    }
+    if (world.item) drawItem(ctx, world.item, time);
     // fighters (draw the higher one last so the attacker reads on top)
     const order = world.players.slice().sort((a, b) => b.y - a.y);
     for (const p of order) {
       const ok = p.px !== undefined && Math.abs(p.px - p.x) < 40 && Math.abs(p.py - p.y) < 40;
       const x = ok ? SG.lerp(p.px, p.x, alpha) : p.x;
       const y = ok ? SG.lerp(p.py, p.y, alpha) : p.y;
-      SG.drawFighter(ctx, p, vis[p.index], x, y);
+      SG.drawFighter(ctx, p, vis[p.index], x, y, { outline: opts.outlines });
       if (opts.labels) drawTag(ctx, p, x, y, opts.names[p.index], cam.zoom);
     }
     SG.FX.draw(ctx);
@@ -3512,7 +5036,7 @@
       const sy = (p.y + p.h - cam.top) * cam.zoom;
       if (sy < 4) {
         const sx = (p.x + p.w / 2 - cam.x) * cam.zoom;
-        ctx.fillStyle = SG.PALETTE[p.index].body;
+        ctx.fillStyle = SG.palFor ? SG.palFor(p.index).body : SG.PALETTE[p.index].body;
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -3543,7 +5067,7 @@
     ctx.globalAlpha = p.invuln > 0 ? 0.6 : 0.95;
     ctx.font = `bold 11px ${FONT}`;
     const tw = ctx.measureText(name).width + 22;
-    ctx.fillStyle = SG.PALETTE[p.index].ink;
+    ctx.fillStyle = SG.palFor ? SG.palFor(p.index).ink : SG.PALETTE[p.index].ink;
     SG.roundRect(ctx, -tw / 2, -9, tw, 16, 8);
     ctx.fill();
     ctx.beginPath();
@@ -3657,6 +5181,34 @@
         ctx.globalAlpha = 1;
       }
     }
+    // power-ups (icon + time ring) and dodge cooldown under each name
+    for (let i = 0; i < 2; i++) {
+      const p = world.players[i];
+      const side = i === 0 ? -1 : 1;
+      if (p.effect) {
+        const ix = VW / 2 + side * 176;
+        const total = p.effect === 'shield' ? SG.R.SHIELD_TICKS : SG.R.EFFECT_TICKS;
+        ctx.fillStyle = 'rgba(10,12,30,0.7)';
+        ctx.beginPath();
+        ctx.arc(ix, 33, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = SG.ITEM_COLORS[p.effect];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ix, 33, 15, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * p.effectT) / total);
+        ctx.stroke();
+        SG.drawItemIcon(ctx, p.effect, ix, 33, 9);
+      }
+      if (world.stage.dodge) {
+        const bx = VW / 2 + side * 128 - 18;
+        const ready = p.dashCd === 0;
+        const k = ready ? 1 : 1 - p.dashCd / SG.R.DASH_COOLDOWN;
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(bx, 51, 36, 3);
+        ctx.fillStyle = ready ? (i === 0 ? '#ff9a90' : '#8cc8ff') : 'rgba(255,255,255,0.55)';
+        ctx.fillRect(bx, 51, 36 * k, 3);
+      }
+    }
     // centre: timer or elapsed
     if (opts.timeLimit > 0) {
       const left = opts.timeLimit * C.TICK_RATE - world.tick;
@@ -3664,8 +5216,34 @@
       SG.text(ctx, world.suddenDeath ? 'SD' : fmtTime(left), VW / 2, 30, { size: 20, weight: '900', color: urgent && Math.floor(time / 15) % 2 ? '#ff5a5a' : '#fff' });
       SG.text(ctx, t('timer'), VW / 2, 47, { size: 9, color: 'rgba(255,255,255,0.6)', weight: 'normal' });
     } else {
-      SG.text(ctx, practice ? t('practiceTag') : 'VS', VW / 2, 28, { size: practice ? 12 : 16, weight: '900', color: '#ffffff' });
+      const tag = opts.mode === 'tutorial' ? t('tutorialTag') : practice ? t('practiceTag') : 'VS';
+      SG.text(ctx, tag, VW / 2, 28, { size: practice ? 12 : 16, weight: '900', color: '#ffffff' });
       SG.text(ctx, SG.fmtElapsed(world.tick), VW / 2, 46, { size: 10, weight: 'normal', color: 'rgba(255,255,255,0.7)' });
+    }
+    // rule tag under the score panel (Chaos modifier)
+    let tagY = opts.bestOf > 1 ? 78 : 66;
+    if (opts.rules === 'chaos') {
+      SG.text(ctx, t('chaosTag', t('chaos_' + opts.chaos)), VW / 2, tagY, { size: 10, weight: '900', color: '#ff9cf9', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+      tagY += 13;
+    }
+    hud.nextTagY = tagY;
+    // stage event banner: announced early, with a countdown
+    const evv = SG.eventView(world);
+    if (evv && world.phase === 'playing') {
+      const name = world.stage.def.event.name || evv.kind;
+      const arrow = evv.kind === 'wind' ? (evv.dir > 0 ? '  →' : '  ←') : '';
+      let label;
+      if (evv.phase === 'warn') label = t('evWarn', t('ev_' + name) + arrow, Math.ceil((SG.R.EVENT_WARN - evv.t) / C.TICK_RATE));
+      else label = t('ev_' + name) + arrow + '!';
+      const by = VH - 22; // over the ground strip: never hides a platform or a power-up
+      ctx.font = `900 15px ${FONT}`;
+      const bw = ctx.measureText(label).width + 44;
+      const flash = evv.phase === 'warn' && Math.floor(time / 8) % 2 === 0;
+      ctx.fillStyle = evv.phase === 'warn' ? (flash ? 'rgba(120,20,20,0.82)' : 'rgba(40,10,20,0.78)') : 'rgba(20,20,50,0.75)';
+      SG.roundRect(ctx, VW / 2 - bw / 2, by - 13, bw, 26, 13);
+      ctx.fill();
+      SG.drawWarnSign(ctx, VW / 2 - bw / 2 + 16, by, 7);
+      SG.text(ctx, label, VW / 2 + 8, by, { size: 15, weight: '900', color: evv.phase === 'warn' ? '#ffd23f' : '#ffffff' });
     }
     // round pips
     if (opts.bestOf > 1) {
@@ -3683,7 +5261,7 @@
         }
       }
     }
-    if (practice) SG.text(ctx, t('practiceHint'), VW - 10, VH - 12, { size: 11, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: 'rgba(0,0,0,0.5)', strokeWidth: 3 });
+    if (practice && opts.mode !== 'tutorial') SG.text(ctx, t('practiceHint'), VW - 10, VH - 12, { size: 11, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: 'rgba(0,0,0,0.5)', strokeWidth: 3 });
 
     // countdown
     if (world.phase === 'countdown') {
@@ -3735,6 +5313,74 @@
     }
   };
 
+  // ============================================================== tutorial / first-use hint
+  const TUT_NEED = { move: 160, jump: 2, dodge: 2 };
+  SG.drawTutorial = function (ctx, session, keys, time) {
+    const t = SG.t;
+    const tut = session.tut;
+    const n = SG.keyName;
+    const k = keys.p1;
+    const total = SG.TUTORIAL.length;
+    const x = VW / 2 - 260;
+    const y = 72;
+    ctx.fillStyle = 'rgba(10,12,34,0.84)';
+    SG.roundRect(ctx, x, y, 520, 68, 14);
+    ctx.fill();
+    ctx.strokeStyle = tut.flash > 0 ? '#7cff6b' : 'rgba(255,210,63,0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (tut.done) {
+      SG.text(ctx, t('tutDone'), VW / 2, y + 22, { size: 20, weight: '900', color: '#7cff6b' });
+      if (Math.floor(time / 30) % 2 === 0) SG.text(ctx, t('tutFinish'), VW / 2, y + 48, { size: 13, color: '#ffd23f' });
+      return;
+    }
+    const id = SG.TUTORIAL[tut.step];
+    SG.text(ctx, t('tutStep', tut.step + 1, total), x + 14, y + 16, { size: 11, align: 'left', color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    const line = t('tut_' + id, n(k.left), n(k.right), n(k.jump), n(k.dodge));
+    SG.text(ctx, line, VW / 2, y + 37, { size: 16, weight: '900', color: '#fff' });
+    // progress pips / bar
+    const have = id === 'move' ? tut.walked : id === 'jump' ? tut.jumps : id === 'dodge' ? tut.dashes : 0;
+    if (TUT_NEED[id]) {
+      const kk = Math.min(1, have / TUT_NEED[id]);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(VW / 2 - 80, y + 54, 160, 5);
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(VW / 2 - 80, y + 54, 160 * kk, 5);
+    }
+    for (let i = 0; i < total; i++) {
+      ctx.beginPath();
+      ctx.arc(x + 520 - 16 - (total - 1 - i) * 13, y + 16, 4, 0, Math.PI * 2);
+      ctx.fillStyle = i < tut.step ? '#7cff6b' : i === tut.step ? '#ffd23f' : 'rgba(255,255,255,0.25)';
+      ctx.fill();
+    }
+    if (tut.flash > 0) {
+      ctx.globalAlpha = Math.min(1, tut.flash / 20);
+      SG.text(ctx, t('tutNice'), VW / 2, 168, { size: 30, weight: '900', color: '#7cff6b', stroke: '#1a1030', strokeWidth: 6 });
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  SG.drawHint = function (ctx, session, keys) {
+    const t = SG.t;
+    const a = Math.min(1, session.hint / 30);
+    if (a <= 0) return;
+    const n = SG.keyName;
+    ctx.globalAlpha = a;
+    const x = VW / 2 - 250;
+    const y = 72; // just under the score panel, clear of the countdown
+    ctx.fillStyle = 'rgba(10,12,34,0.88)';
+    SG.roundRect(ctx, x, y, 500, 92, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,63,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    SG.text(ctx, t('hintTitle'), VW / 2, y + 16, { size: 13, weight: '900', color: '#ffd23f' });
+    SG.text(ctx, t('hintDodge', n(keys.p1.dodge), n(keys.p2.dodge)), VW / 2, y + 38, { size: 13, color: '#fff', weight: 'normal' });
+    SG.text(ctx, t('hintItems'), VW / 2, y + 57, { size: 13, color: '#fff', weight: 'normal' });
+    SG.text(ctx, t('hintEvents'), VW / 2, y + 76, { size: 13, color: '#fff', weight: 'normal' });
+    ctx.globalAlpha = 1;
+  };
+
   // ============================================================== debug overlay
   SG.drawDebug = function (ctx, game, fps) {
     const lines = [`FPS ${fps}   screen ${game.stack.join('>')}`];
@@ -3744,10 +5390,11 @@
       lines.push(`phase ${w.phase}  tick ${w.tick}  time ${w.time}  round ${w.round}  cd ${w.countdown}`);
       for (const p of w.players) {
         lines.push(`P${p.index + 1} pos ${p.x.toFixed(1)},${p.y.toFixed(1)}  v ${p.vx.toFixed(1)},${p.vy.toFixed(2)}`);
-        lines.push(`   gnd ${p.onGround ? 1 : 0} ride ${p.riding} coy ${p.coyote} buf ${p.jumpBuffer} inv ${p.invuln}`);
+        lines.push(`   gnd ${p.onGround ? 1 : 0} ride ${p.riding} coy ${p.coyote} buf ${p.jumpBuffer} inv ${p.invuln} dash ${p.dash}/${p.dashCd} stun ${p.stun} fx ${p.effect || '-'}${p.effect ? ':' + p.effectT : ''}`);
       }
       const ov = SG.overlaps(w.players[0], w.players[1]);
-      lines.push(`contact ${ov ? 'YES' : 'no'}`);
+      const it = w.item ? `${w.item.kind}:${w.item.state}` : '-';
+      lines.push(`contact ${ov ? 'YES' : 'no'}  rules ${w.opts.rules}  item ${it}  event ${w.ev ? w.ev.phase + ' ' + w.ev.t : '-'}  wind ${w.stage.wind}`);
       if (s.online) {
         const o = s.online;
         const n = game.net;
@@ -3756,7 +5403,7 @@
       if (s.ai) lines.push(`AI L${s.ai.level} ${s.ai.mode}  plan ${s.ai.planLen}  in ${['left', 'right', 'jumpHeld'].filter((k) => s.aiInput[k]).join('+') || '-'}`);
     }
     ctx.font = `12px Consolas, monospace`;
-    const w = 380;
+    const w = 600;
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(6, VH - 10 - lines.length * 15, w, lines.length * 15 + 6);
     ctx.fillStyle = '#5f5';
@@ -3854,6 +5501,7 @@
   function menuTickVis(time) {
     for (let i = 0; i < 2; i++) {
       const fake = { index: i, onGround: true, vx: 0, vy: 0, x: 0, y: 0 };
+      UI.menuVis[i].fx = false; // no particles from menu previews
       SG.tickVis(UI.menuVis[i], fake, 'menu');
     }
   }
@@ -3864,7 +5512,7 @@
     const ctx = UI.ctx;
     const n = items.length;
     const w = opt.w || 460;
-    const x = VW / 2 - w / 2;
+    const x = (opt.cx || VW / 2) - w / 2;
     const top = opt.top || 112;
     const avail = (opt.bottom || VH - 34) - top;
     const gap = Math.min(opt.gap || 36, avail / n);
@@ -3893,7 +5541,7 @@
       }
       const label = it.label();
       const hasValue = it.value || it.slider;
-      SG.text(ctx, label, hasValue ? x + 44 : VW / 2, y, { size, align: hasValue ? 'left' : 'center', color: active ? '#fff' : 'rgba(235,238,255,0.85)' });
+      SG.text(ctx, label, hasValue ? x + 44 : x + w / 2, y, { size, align: hasValue ? 'left' : 'center', color: active ? '#fff' : 'rgba(235,238,255,0.85)' });
       if (it.slider) {
         const v = it.slider();
         const bx = x + w - 200;
@@ -3934,7 +5582,7 @@
     ctx.fill();
     SG.text(ctx, t('subtitle'), VW / 2, 178, { size: 17, color: '#fff', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 4 });
     if (Math.floor(time / 30) % 2 === 0) SG.text(ctx, game.touchUI ? t('tapStart') : t('pressStart'), VW / 2, 250, { size: 22, weight: '900', color: '#ffd23f', stroke: '#1a1030', strokeWidth: 5 });
-    SG.text(ctx, 'v1.1', VW - 12, VH - 10, { size: 10, align: 'right', color: 'rgba(255,255,255,0.55)', weight: 'normal' });
+    SG.text(ctx, 'v1.2', VW - 12, VH - 10, { size: 10, align: 'right', color: 'rgba(255,255,255,0.55)', weight: 'normal' });
   }
 
   function drawMain(game, time) {
@@ -3987,13 +5635,14 @@
     const desc = def.desc[SG.lang] || def.desc.en;
     SG.text(ctx, name, VW / 2, by + bh + 24, { size: 24, weight: '900', color: '#fff', stroke: '#1a1030', strokeWidth: 5 });
     SG.text(ctx, desc, VW / 2, by + bh + 47, { size: 13, color: '#e6e9ff', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
-    // tags
-    let tx = VW / 2 - (def.tags.length - 1) * 75;
-    for (const tag of def.tags) {
+    // tags (event tags only matter with the Standard / Chaos rules)
+    const tags = def.tags.filter((tg) => !tg.startsWith('ev_') || game.settings.setup.rules !== 'classic');
+    let tx = VW / 2 - (tags.length - 1) * 75;
+    for (const tag of tags) {
       const label = t('tag_' + tag);
       ctx.font = `bold 10px ${SG.FONT}`;
       const w = ctx.measureText(label).width + 16;
-      ctx.fillStyle = tag === 'moving' ? '#8a3df0' : tag === 'wide' ? '#1d8a6a' : '#b0602a';
+      ctx.fillStyle = tag.startsWith('ev_') ? '#b8323a' : tag === 'moving' ? '#8a3df0' : tag === 'wide' ? '#1d8a6a' : '#b0602a';
       SG.roundRect(ctx, tx - w / 2, by - 2 + 10, w, 16, 8);
       ctx.fill();
       SG.text(ctx, label, tx, by + 16, { size: 10, color: '#fff' });
@@ -4026,7 +5675,7 @@
       ctx.fillRect(0, 0, VW, VH);
       panel(VW / 2 - 230, VH / 2 - 50, 460, 100);
       const pl = game.capture.player.toUpperCase();
-      const act = t(game.capture.action === 'left' ? 'moveLeft' : game.capture.action === 'right' ? 'moveRight' : 'jump');
+      const act = t(SG.actionKey(game.capture.action));
       SG.text(ctx, `${pl} — ${act}`, VW / 2, VH / 2 - 16, { size: 20, weight: '900', color: game.capture.player === 'p1' ? '#ff7a70' : '#6fb8ff' });
       SG.text(ctx, t('pressKey'), VW / 2, VH / 2 + 18, { size: 15, color: '#fff' });
     }
@@ -4037,8 +5686,8 @@
     const k = UI.game.settings.keys;
     const n = SG.keyName;
     return {
-      p1: t('p1Line', n(k.p1.left), n(k.p1.right), n(k.p1.jump)),
-      p2: t('p2Line', n(k.p2.left), n(k.p2.right), n(k.p2.jump)),
+      p1: t('p1Line', n(k.p1.left), n(k.p1.right), n(k.p1.jump), n(k.p1.dodge)),
+      p2: t('p2Line', n(k.p2.left), n(k.p2.right), n(k.p2.jump), n(k.p2.dodge)),
     };
   }
 
@@ -4105,6 +5754,20 @@
     hint(t('menuHint'));
   }
 
+  // One recap line (every highlight comes from recorded match data, see SG.matchHighlights).
+  function highlightText(h, names) {
+    const nm = (who) => (who >= 0 ? names[who] : t('both'));
+    switch (h.key) {
+      case 'hlComeback': return t('hlComeback', nm(h.who), h.n);
+      case 'hlClosest': return t('hlClosest', h.round, h.a, h.b);
+      case 'hlSurvival': return t('hlSurvival', nm(h.who), (h.ticks / C.TICK_RATE).toFixed(1));
+      case 'hlStreak': return t('hlStreak', nm(h.who), h.n);
+      case 'hlLead': return t('hlLead', h.n);
+      default: return t(h.key, h.a, h.b);
+    }
+  }
+  UI.highlightText = highlightText;
+
   function drawResults(game, time) {
     const ctx = UI.ctx;
     const s = game.session;
@@ -4115,44 +5778,46 @@
     ctx.fillRect(0, 0, VW, VH);
     const names = UI.names;
     ctx.save();
-    ctx.translate(VW / 2, 62);
+    ctx.translate(VW / 2, 48);
     const sc = 0.7 + 0.3 * k + Math.sin(time * 0.08) * 0.02;
     ctx.scale(sc, sc);
     const header = s.online ? (win === s.online.slot ? t('youWin') : t('youLose')) : t('wins', names[win]);
-    SG.text(ctx, header, 0, 0, { size: 52, weight: '900', color: win === 0 ? '#ff6a5f' : '#4fa6ff', stroke: '#fff', strokeWidth: 8 });
+    SG.text(ctx, header, 0, 0, { size: 48, weight: '900', color: win === 0 ? '#ff6a5f' : '#4fa6ff', stroke: '#fff', strokeWidth: 8 });
     ctx.restore();
-    // stats panel
-    const px = VW / 2 - 230;
-    panel(px, 100, 460, 136, 0.85);
+    // score + recap panel
+    panel(VW / 2 - 250, 80, 500, 176, 0.86);
     const [a, b] = w.players;
     const series = w.opts.bestOf > 1;
-    SG.drawEmblem(ctx, 0, VW / 2 - 140, 124, 8);
-    SG.drawEmblem(ctx, 1, VW / 2 + 140, 124, 8);
-    SG.text(ctx, names[0], VW / 2 - 140, 142, { size: 12, color: '#ffb0a8' });
-    SG.text(ctx, names[1], VW / 2 + 140, 142, { size: 12, color: '#a8d2ff' });
+    SG.drawEmblem(ctx, 0, VW / 2 - 160, 100, 8);
+    SG.drawEmblem(ctx, 1, VW / 2 + 160, 100, 8);
+    SG.text(ctx, names[0], VW / 2 - 160, 118, { size: 12, color: '#ffb0a8' });
+    SG.text(ctx, names[1], VW / 2 + 160, 118, { size: 12, color: '#a8d2ff' });
     const big = series ? `${w.roundWins[0]} - ${w.roundWins[1]}` : `${a.score} - ${b.score}`;
-    SG.text(ctx, series ? t('rounds') : t('finalScore'), VW / 2, 116, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
-    SG.text(ctx, big, VW / 2, 140, { size: 32, weight: '900', color: '#fff' });
-    const rows = [
-      [t('stomps'), w.stats.stomps[0], w.stats.stomps[1]],
-      [t('bestStreak'), w.stats.longestStreak[0], w.stats.longestStreak[1]],
-      [t('matchTime'), SG.fmtElapsed(w.totalTicks), null],
-    ];
-    rows.forEach((r, i) => {
-      const y = 172 + i * 20;
-      SG.text(ctx, r[0], VW / 2, y, { size: 12, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
-      if (r[2] === null) SG.text(ctx, String(r[1]), VW / 2 + 140, y, { size: 13, color: '#fff' });
-      else {
-        SG.text(ctx, String(r[1]), VW / 2 - 140, y, { size: 13, color: '#fff' });
-        SG.text(ctx, String(r[2]), VW / 2 + 140, y, { size: 13, color: '#fff' });
-      }
+    SG.text(ctx, series ? t('rounds') : t('finalScore'), VW / 2, 94, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    SG.text(ctx, big, VW / 2, 116, { size: 30, weight: '900', color: '#fff' });
+    SG.text(ctx, t('recapLine', w.stats.stomps[0], w.stats.stomps[1], SG.fmtElapsed(w.totalTicks)), VW / 2, 140, { size: 11, color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    // highlights
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillRect(VW / 2 - 220, 152, 440, 1);
+    const hl = SG.matchHighlights(w).slice(0, 4);
+    if (!hl.length) SG.text(ctx, t('hlNone'), VW / 2, 180, { size: 13, color: 'rgba(255,255,255,0.6)', weight: 'normal' });
+    hl.forEach((h, i) => {
+      const y = 168 + i * 22;
+      const str = highlightText(h, names);
+      ctx.font = `bold 13px ${SG.FONT}`;
+      const tw = ctx.measureText(str).width;
+      ctx.fillStyle = '#ffd23f';
+      SG.starPath(ctx, VW / 2 - tw / 2 - 12, y, 5, 0);
+      ctx.fill();
+      SG.text(ctx, str, VW / 2, y, { size: 13, color: '#fff' });
     });
-    // big winner (cheering) and loser (slumped) on either side
+    // big winner (victory pose) and loser (slumped) on either side
     for (let i = 0; i < 2; i++) {
       const v = UI.resultVis[i];
       v.result = i === win ? 'win' : 'lose';
+      v.pose = SG.selFor(i, 'pose');
       v.t = time;
-      const fx = i === 0 ? 92 : VW - 92;
+      const fx = i === 0 ? 84 : VW - 84;
       const p = { index: i, x: 0, y: 0, w: 30, h: 40, vx: 0, vy: 0, onGround: true, facing: i === 0 ? 1 : -1, invuln: 0 };
       ctx.save();
       ctx.translate(fx, 300);
@@ -4162,13 +5827,65 @@
       ctx.restore();
       if (i === win) {
         ctx.fillStyle = '#ffd23f';
-        SG.starPath(ctx, fx, 300 - 150 + Math.sin(time * 0.1) * 4, 14, time * 0.03);
+        SG.starPath(ctx, fx, 300 - 160 + Math.sin(time * 0.1) * 4, 14, time * 0.03);
         ctx.fill();
       }
     }
-    if (game.screenTicks > 25) list(game, game.menuItems(), { top: 262, gap: 34, w: 300, bottom: VH - 30 });
+    if (game.screenTicks > 25) list(game, game.menuItems(), { top: 270, gap: 25, w: 320, bottom: VH - 28 });
     else UI.rects = [];
     hint(t('menuHint'));
+  }
+
+  // ---------------------------------------------------------------- customize (cosmetic unlocks)
+  UI.custVis = [SG.createVis(0), SG.createVis(1)];
+  function drawCustomize(game, time) {
+    const ctx = UI.ctx;
+    backdrop(game, time);
+    title(t('customize'), 38, 30);
+    const items = game.menuItems();
+    list(game, items, { top: 78, gap: 30, w: 430, cx: 250, bottom: 300 });
+    const cur = items[game.cursor.customize || 0];
+    // preview: both fighters with their chosen colours; the focused row is demonstrated
+    panel(480, 64, 290, 236, 0.8);
+    for (let i = 0; i < 2; i++) {
+      const v = UI.custVis[i];
+      v.t = time;
+      v.pose = SG.selFor(i, 'pose');
+      v.result = cur && cur.player === i && cur.cat === 'pose' ? 'win' : null;
+      const fx = 560 + i * 130;
+      const p = { index: i, x: 0, y: 0, w: 30, h: 40, vx: 0, vy: 0, onGround: true, facing: i === 0 ? 1 : -1, invuln: 0 };
+      ctx.save();
+      ctx.translate(fx, 250);
+      ctx.scale(2, 2);
+      SG.drawFighter(ctx, p, v, -15, -40);
+      ctx.restore();
+      SG.text(ctx, 'P' + (i + 1), fx, 274, { size: 13, weight: '900', color: i === 0 ? '#ff9a90' : '#8cc8ff' });
+      if (cur && cur.player === i && cur.cat === 'fx') {
+        // a ring of the selected stomp effect above the fighter
+        const style = SG.selFor(i, 'fx');
+        for (let k = 0; k < 5; k++) {
+          const a = time * 0.04 + (k * Math.PI * 2) / 5;
+          const px = fx + Math.cos(a) * 34;
+          const py = 128 + Math.sin(a) * 14;
+          if (style === 'hearts') { ctx.fillStyle = '#ff6b9a'; SG.heartPath(ctx, px, py, 7, 0); ctx.fill(); }
+          else if (style === 'bolts') { ctx.fillStyle = '#fff36b'; SG.boltPath(ctx, px, py, 9, 0.2); ctx.fill(); }
+          else if (style === 'confetti') { ctx.fillStyle = ['#ff5a5a', '#ffd23f', '#3fd5ff', '#7cff6b', '#ff7ae6'][k]; ctx.save(); ctx.translate(px, py); ctx.rotate(a * 3); ctx.fillRect(-5, -2.5, 10, 5); ctx.restore(); }
+          else { ctx.fillStyle = '#ffe066'; SG.starPath(ctx, px, py, 7, a); ctx.fill(); }
+        }
+      }
+    }
+    // what is still locked, with progress
+    const pr = game.profile;
+    const lines = [];
+    for (const key in SG.UNLOCK_RULES) {
+      if (SG.isUnlocked(pr, key)) continue;
+      const rewards = SG.unlockRewards(key).map((o) => o.name[SG.lang] || o.name.en).join(' / ');
+      const pg = SG.unlockProgress(pr, key);
+      lines.push(t('lockedLine', rewards, t('ul_' + key), pg.have, pg.need));
+    }
+    SG.text(ctx, lines.length ? t('lockedTitle') : t('allUnlocked'), VW / 2, 318, { size: 12, weight: '900', color: '#ffd23f', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+    lines.slice(0, 2).forEach((l, i) => SG.text(ctx, l, VW / 2, 338 + i * 18, { size: 12, color: '#eef0ff', weight: 'normal', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 }));
+    hint(t('customizeHint'));
   }
 
   // ---------------------------------------------------------------- online screens
@@ -4284,6 +6001,13 @@
       if (b.icon === 'left') { ctx.moveTo(b.x - s, b.y); ctx.lineTo(b.x + s * 0.7, b.y - s); ctx.lineTo(b.x + s * 0.7, b.y + s); }
       else if (b.icon === 'right') { ctx.moveTo(b.x + s, b.y); ctx.lineTo(b.x - s * 0.7, b.y - s); ctx.lineTo(b.x - s * 0.7, b.y + s); }
       else if (b.icon === 'jump') { ctx.moveTo(b.x, b.y - s); ctx.lineTo(b.x + s, b.y + s * 0.7); ctx.lineTo(b.x - s, b.y + s * 0.7); }
+      else if (b.icon === 'dodge') {
+        // ≫ dash chevrons
+        for (const ox of [-s * 0.55, s * 0.35]) {
+          ctx.moveTo(b.x + ox - s * 0.35, b.y - s * 0.75); ctx.lineTo(b.x + ox + s * 0.45, b.y); ctx.lineTo(b.x + ox - s * 0.35, b.y + s * 0.75);
+          ctx.lineTo(b.x + ox - s * 0.05, b.y); ctx.closePath();
+        }
+      }
       else { ctx.rect(b.x - s * 0.6, b.y - s * 0.7, s * 0.4, s * 1.4); ctx.rect(b.x + s * 0.2, b.y - s * 0.7, s * 0.4, s * 1.4); }
       ctx.closePath();
       ctx.fill();
@@ -4303,6 +6027,7 @@
       case 'controls': if (inMatch) dim(ctx); drawControls(game, time, inMatch); break;
       case 'howto': drawHowTo(game, time); break;
       case 'credits': drawCredits(game, time); break;
+      case 'customize': drawCustomize(game, time); break;
       case 'online': drawOnline(game, time); break;
       case 'join': drawJoin(game, time); break;
       case 'lobby': drawLobby(game, time); break;
@@ -4342,6 +6067,7 @@
   const VW = C.VIEW_W;
   const VH = C.VIEW_H;
   const STORAGE_KEY = 'stompduel.settings.v1';
+  const PROFILE_KEY = 'stompduel.profile.v1';
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -4378,17 +6104,17 @@
   }
 
   // ---------------------------------------------------------------- storage
-  function load() {
+  function load(key) {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = window.localStorage.getItem(key || STORAGE_KEY);
       return raw ? JSON.parse(raw) : null;
     } catch (e) {
       return null;
     }
   }
-  function save(s) {
+  function save(s, key) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+      window.localStorage.setItem(key || STORAGE_KEY, JSON.stringify(s));
     } catch (e) {
       /* private mode / blocked storage: settings just won't persist */
     }
@@ -4408,6 +6134,7 @@
   function onMatchStart(session) {
     SG.FX.clear();
     pres.vis = [SG.createVis(0), SG.createVis(1)];
+    for (let i = 0; i < 2; i++) pres.vis[i].pose = SG.selFor(i, 'pose');
     pres.hud = SG.createHud();
     pres.cam = SG.createCamera(session.world.stage);
     SG.snapCamera(pres.cam, session.world.players);
@@ -4438,19 +6165,91 @@
           SG.visEvent(pres.vis[ev.top], { type: 'stompTop' }, top);
           SG.visEvent(pres.vis[ev.bottom], { type: 'respawn' }, victim);
           FX.ghost(ev.x, ev.y, ev.bottom, ev.facing);
-          FX.stars(ev.x, ev.y, 6);
-          FX.burst(ev.x, ev.y, SG.PALETTE[ev.top].light, 14, 5);
+          // the stomper's chosen stomp effect (cosmetic unlock)
+          const style = SG.selFor(ev.top, 'fx');
+          if (style === 'confetti') FX.popConfetti(ev.x, ev.y, 18);
+          else FX.stars(ev.x, ev.y, 6, style === 'hearts' ? 'heart' : style === 'bolts' ? 'bolt' : 'star');
+          FX.burst(ev.x, ev.y, SG.palFor(ev.top).light, 14, 5);
           FX.ring(ev.x, ev.y, '#fff', 46, 18);
           FX.text(top.x + top.w / 2, top.y - 34, '+1', ev.top === 0 ? '#ff8a80' : '#82c4ff', 24);
-          FX.ring(victim.x + victim.w / 2, victim.y + victim.h / 2, SG.PALETTE[ev.bottom].light, 34, 22);
-          FX.dust(victim.x + victim.w / 2, victim.y + victim.h, 6, 12, SG.PALETTE[ev.bottom].light);
+          FX.ring(victim.x + victim.w / 2, victim.y + victim.h / 2, SG.palFor(ev.bottom).light, 34, 22);
+          FX.dust(victim.x + victim.w / 2, victim.y + victim.h, 6, 12, SG.palFor(ev.bottom).light);
           if (shakeOn) FX.shake = Math.max(FX.shake, 7);
-          FX.flash = 0.5;
-          FX.flashColor = '#ffffff';
+          FX.doFlash(0.5, '#ffffff');
+          calloutRow[0] = calloutRow[1] = 0;
+          break;
+        }
+        case 'callout': {
+          const p = w.players[ev.who];
+          const n = calloutRow[ev.who]++;
+          FX.text(p.x + p.w / 2, p.y - 58 - n * 20, SG.t('call_' + ev.key), '#ffd23f', 17);
+          break;
+        }
+        case 'dash': {
+          const p = w.players[ev.who];
+          FX.sideDust(p.x + p.w / 2, p.y + p.h - 4, ev.dir);
+          FX.ring(p.x + p.w / 2, p.y + p.h / 2, 'rgba(255,255,255,0.7)', 22, 10);
+          break;
+        }
+        case 'evade': {
+          FX.text(ev.x, ev.y - 30, SG.t('call_dodge'), '#8ff6ff', 17);
+          FX.ring(ev.x, ev.y + 20, '#8ff6ff', 30, 14);
+          break;
+        }
+        case 'shieldBreak':
+          FX.burst(ev.x, ev.y + 10, SG.ITEM_COLORS.shield, 18, 5);
+          FX.ring(ev.x, ev.y + 16, '#dfffff', 50, 20);
+          FX.text(ev.x, ev.y - 30, SG.t('call_shield'), '#8ff6ff', 17);
+          if (shakeOn) FX.shake = Math.max(FX.shake, 4);
+          break;
+        case 'itemLive':
+          FX.ring(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 34, 18);
+          break;
+        case 'pickup': {
+          const p = w.players[ev.who];
+          FX.burst(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 14, 4);
+          FX.ring(ev.x, ev.y, SG.ITEM_COLORS[ev.kind], 40, 18);
+          FX.text(p.x + p.w / 2, p.y - 34, SG.t('item_' + ev.kind), SG.ITEM_COLORS[ev.kind], 16);
+          break;
+        }
+        case 'itemContested':
+          FX.burst(ev.x, ev.y, '#ffffff', 12, 4);
+          FX.text(ev.x, ev.y - 20, SG.t('call_tie'), '#ffffff', 15);
+          break;
+        case 'itemExpire':
+          FX.dust(ev.x, ev.y, 6, 8, 'rgba(255,255,255,0.6)');
+          break;
+        case 'eventStart':
+          if (ev.kind === 'zap') {
+            FX.doFlash(0.45, '#e8f4ff');
+            for (const i of ev.platforms) {
+              const pl = w.stage.platforms[i];
+              FX.burst(pl.x + pl.w / 2, pl.y, '#fff36b', 16, 5);
+            }
+            if (shakeOn) FX.shake = Math.max(FX.shake, 5);
+          } else if (ev.kind === 'drop') {
+            for (const i of ev.platforms) {
+              const pl = w.stage.platforms[i];
+              FX.dust(pl.x + pl.w / 2, pl.y + 6, 10, pl.w / 2, w.stage.def.theme === 'docks' ? 'rgba(255,240,220,0.8)' : 'rgba(190,170,230,0.85)');
+            }
+            if (shakeOn && w.stage.def.theme === 'cavern') FX.shake = Math.max(FX.shake, 6);
+          } else if (ev.kind === 'bass') {
+            if (shakeOn) FX.shake = Math.max(FX.shake, 6);
+            FX.doFlash(0.25, '#ff5cf2');
+          }
+          break;
+        case 'zap': {
+          FX.burst(ev.x, ev.y, '#fff36b', 12, 4);
+          SG.visEvent(pres.vis[ev.who], { type: 'hurt' }, w.players[ev.who]);
+          break;
+        }
+        case 'launched': {
+          const p = w.players[ev.who];
+          FX.dust(p.x + p.w / 2, p.y + p.h, 6, 12, 'rgba(255,92,242,0.8)');
           break;
         }
         case 'go':
-          FX.flash = 0.25;
+          FX.doFlash(0.25, '#ffffff');
           break;
         case 'roundStart':
           for (const p of w.players) { p.px = p.x; p.py = p.y; }
@@ -4458,8 +6257,7 @@
           SG.snapCamera(pres.cam, w.players);
           break;
         case 'suddenDeath':
-          FX.flash = 0.6;
-          FX.flashColor = '#ff3030';
+          FX.doFlash(0.6, '#ff3030');
           if (shakeOn) FX.shake = Math.max(FX.shake, 5);
           break;
         case 'roundEnd': {
@@ -4481,9 +6279,20 @@
     pres.touching = touching;
   }
 
+  const calloutRow = [0, 0]; // stack several call-outs from one stomp
+
   function onTick(session) {
     const w = session.world;
     for (let i = 0; i < 2; i++) SG.tickVis(pres.vis[i], w.players[i], w.phase);
+    // wind: streaks blowing across the visible area (warning: a few, gust: many)
+    const evv = SG.eventView(w);
+    if (evv && evv.kind === 'wind' && w.phase === 'playing') {
+      const many = evv.phase === 'active';
+      if (game.uiTicks % (many ? 1 : 5) === 0) {
+        const cam = pres.cam;
+        SG.FX.streak(cam.x + SG.FX.r(0, VW / cam.zoom), cam.top + SG.FX.r(20, VH / cam.zoom - 20), evv.dir * (many ? 2.2 : 1), many ? 'rgba(255,255,255,0.75)' : 'rgba(255,255,255,0.4)');
+      }
+    }
     SG.FX.tick();
     SG.hudTick(pres.hud);
   }
@@ -4574,13 +6383,16 @@
     applyAudio: (s) => SG.Audio.apply(s),
     applyDisplay: (s) => {
       scaleSetting = s.scale;
+      SG.FX.reduced = s.fx === 'reduced';
       document.documentElement.lang = s.lang;
       fitCanvas();
     },
     toggleFullscreen,
     isFullscreen: () => !!document.fullscreenElement,
-    load,
-    save,
+    load: () => load(),
+    save: (s) => save(s),
+    loadProfile: () => load(PROFILE_KEY),
+    saveProfile: (p) => save(p, PROFILE_KEY),
     seed: () => (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0,
     onMatchStart,
     onWorldEvents,
@@ -4689,7 +6501,7 @@
   // ---------------------------------------------------------------- gamepads
   // First connected controller is P1, second is P2 (in 1P / online modes either controls you).
   // Buttons become virtual keys "Pad<slot><Button>" so menus, pause and play reuse the keyboard paths.
-  const PAD_BUTTONS = ['Left', 'Right', 'Up', 'Down', 'A', 'B', 'Start'];
+  const PAD_BUTTONS = ['Left', 'Right', 'Up', 'Down', 'A', 'B', 'X', 'Start'];
   const padPrev = [{}, {}];
   const padHeld = [{}, {}];
   let padIds = [null, null];
@@ -4699,7 +6511,7 @@
     const ay = gp.axes[1] || 0;
     return {
       Left: b(14) || ax < -0.5, Right: b(15) || ax > 0.5, Up: b(12) || ay < -0.5, Down: b(13) || ay > 0.5,
-      A: b(0), B: b(1), Start: b(9),
+      A: b(0), B: b(1), X: b(2) || b(3) || b(5), Start: b(9), // X / Y / RB dodge
     };
   }
   function pollPads() {
@@ -4768,11 +6580,14 @@
       SG.updateCamera(pres.cam, w.players, stepping ? dt : 0);
       SG.drawWorld(ctx, w, pres.cam, pres.vis, a, {
         shake: game.settings.shake, labels: game.settings.labels, names: SG.UI.names, debug: game.debug, uiTicks: game.uiTicks,
+        outlines: game.settings.outlines,
       });
+      if (s.hint > 0 && !s.tut) SG.drawHint(ctx, s, game.settings.keys); // under the HUD so the countdown stays on top
       SG.drawHud(ctx, w, pres.hud, SG.UI.names, game.uiTicks);
+      if (s.tut) SG.drawTutorial(ctx, s, game.settings.keys, game.uiTicks);
       if (s.online) {
         const rtt = game.net && game.net.rtt >= 0 ? `  ${Math.round(game.net.rtt)} ms` : '';
-        const y = s.world.opts.bestOf > 1 ? 78 : 64; // below the round pips
+        const y = pres.hud.nextTagY || 66; // below the round pips / rule tag
         SG.text(ctx, SG.t('onlineTag') + rtt, VW / 2, y, { size: 9, weight: 'bold', color: 'rgba(170,255,200,0.95)', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
       }
       if (top === 'play' && game.touchUI) SG.UI.drawTouch(ctx, game, touchDown);

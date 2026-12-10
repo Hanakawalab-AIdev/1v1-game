@@ -81,10 +81,12 @@ class Rooms {
         if (!room || !room.inputs) return;
         const b = msg.b;
         const p = msg.p;
-        if (!Number.isInteger(b) || b < 0 || b > 7 || !Number.isInteger(p) || p < 0) return;
+        const d = msg.d === undefined ? 0 : msg.d;
+        if (!Number.isInteger(b) || b < 0 || b > 7 || !Number.isInteger(p) || p < 0 || !Number.isInteger(d) || d < 0) return;
         const inp = room.inputs[client.slot];
         inp.bits = b;
-        if (p > inp.press) inp.press = p; // press counter only moves forward
+        if (p > inp.press) inp.press = p; // press counters only move forward
+        if (d > inp.dodge) inp.dodge = d;
         return;
       }
       case 'pause':
@@ -143,7 +145,8 @@ class Rooms {
     const prev = r.inputs;
     r.inputs = [0, 1].map((i) => {
       const press = prev ? prev[i].press : 0;
-      return { bits: 0, press, used: press };
+      const dodge = prev ? prev[i].dodge : 0;
+      return { bits: 0, press, used: press, dodge, dodgeUsed: dodge };
     });
     r.clients.forEach((c, i) => this.send(c, { t: 'start', opts: r.opts, you: i, match: r.matchNo, code: r.code }));
   }
@@ -152,11 +155,14 @@ class Rooms {
     const inputs = r.inputs.map((inp) => {
       const pressed = inp.press > inp.used;
       inp.used = inp.press;
+      const dodged = inp.dodge > inp.dodgeUsed;
+      inp.dodgeUsed = inp.dodge;
       return {
         left: (inp.bits & 1) !== 0,
         right: (inp.bits & 2) !== 0,
         jumpHeld: (inp.bits & 4) !== 0,
         jumpPressed: pressed,
+        dodgePressed: dodged,
       };
     });
     SG.stepWorld(r.world, inputs);

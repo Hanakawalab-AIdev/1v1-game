@@ -83,6 +83,13 @@
       plat: '#353a66', platDark: '#1e2142', platTop: '#39f3ff', platTopLight: '#c4fcff',
       mover: '#41306e', moverTop: '#ff5cf2', rail: 'rgba(255,92,242,0.28)',
     },
+    storm: {
+      sky: ['#11161f', '#232c3b', '#3a4556'],
+      far: '#1a212d', mid: '#262f3d', farAmp: 0, midAmp: 0,
+      ground: '#3b414b', groundDark: '#2a2f37', top: '#8a96a8', topLight: '#c7d2e0',
+      plat: '#4a515c', platDark: '#2b3038', platTop: '#9aa7b8', platTopLight: '#dfe7f2',
+      mover: '#5a5240', moverTop: '#e0b04a', rail: 'rgba(224,176,74,0.3)', rod: '#e0b04a',
+    },
   };
   SG.THEMES = THEMES;
 
@@ -239,6 +246,36 @@
       ctx.fill();
       skyline(ctx, cam, 0.15, groundScreen - 10, th.far, 3, null, time);
       skyline(ctx, cam, 0.4, groundScreen, th.mid, 9, ['#ffd75e', '#5ef0ff'], time);
+    } else if (theme === 'storm') {
+      // heavy cloud bands, distant sheet lightning (deterministic flicker), dim city and rain
+      const flick = SG.hash01(Math.floor(time / 9)) > 0.985 || SG.hash01(Math.floor(time / 9) + 3) > 0.993;
+      if (flick && !SG.FX.reduced) {
+        ctx.fillStyle = 'rgba(200,215,255,0.22)';
+        ctx.fillRect(0, 0, VW, VH);
+      }
+      for (let i = 0; i < 6; i++) {
+        const cxp = ((i * 173 + time * (0.25 + i * 0.05)) % (VW + 260)) - 130;
+        const cyp = 26 + (i % 3) * 26;
+        ctx.fillStyle = i % 2 ? 'rgba(58,68,86,0.9)' : 'rgba(44,52,68,0.9)';
+        ctx.beginPath();
+        ctx.ellipse(cxp, cyp, 120, 26, 0, 0, Math.PI * 2);
+        ctx.ellipse(cxp + 70, cyp + 10, 90, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      skyline(ctx, cam, 0.15, groundScreen - 18, th.far, 21, ['#5c6a80', '#3c475a'], time);
+      skyline(ctx, cam, 0.35, groundScreen, th.mid, 27, ['#ffd27a', '#7a8aa3'], time);
+      // rain (screen space)
+      const drops = SG.FX.reduced ? 40 : 110;
+      ctx.strokeStyle = 'rgba(170,195,230,0.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < drops; i++) {
+        const x = (SG.hash01(i * 7) * (VW + 80) + time * 2.2) % (VW + 80) - 40;
+        const y = (SG.hash01(i * 13 + 5) * VH + time * (9 + (i % 3) * 2)) % VH;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x - 4, y + 12);
+      }
+      ctx.stroke();
     }
   }
 
@@ -283,6 +320,20 @@
       }
     } else if (theme === 'neon') {
       for (let x = Math.floor(x0 / 80) * 80; x < x1; x += 80) ctx.fillRect(x, gy + 26, 40, 4);
+    } else if (theme === 'storm') {
+      // roof panels, vents and puddles
+      for (let x = Math.floor(x0 / 64) * 64; x < x1; x += 64) ctx.fillRect(x, gy + 8, 2, bottom - gy);
+      for (let i = Math.floor(x0 / 160); i * 160 < x1; i++) {
+        ctx.fillStyle = '#23272e';
+        ctx.fillRect(i * 160 + 40, gy + 22, 34, 14);
+        ctx.fillStyle = '#4b525d';
+        for (let k = 0; k < 4; k++) ctx.fillRect(i * 160 + 43 + k * 8, gy + 25, 4, 8);
+        ctx.fillStyle = 'rgba(150,180,220,0.25)';
+        ctx.beginPath();
+        ctx.ellipse(i * 160 + 120, gy + 14, 22, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = th.groundDark;
     } else {
       for (let i = Math.floor(x0 / 37); i * 37 < x1; i++) {
         const h = SG.hash01(i + 7);
@@ -325,9 +376,35 @@
     }
   }
 
-  function drawPlatforms(ctx, stage, alpha, time) {
+  // Stage event as the renderer needs it: { kind, phase: 'warn' | 'active', t, targets } or null.
+  function eventView(world) {
+    if (!world || !world.useEvents || !world.ev || world.ev.phase === 'idle') return null;
+    const def = world.stage.def.event;
+    return { kind: def.kind, phase: world.ev.phase, t: world.ev.t, dir: world.ev.dir, targets: def.platforms || [], dur: def.dur };
+  }
+  SG.eventView = eventView;
+
+  function drawPlatforms(ctx, stage, alpha, time, evv) {
     const th = THEMES[stage.def.theme];
     const theme = stage.def.theme;
+    const targeted = (i) => evv && evv.targets.includes(i);
+    // storm: lightning rods on the zap platforms (always visible, so players learn where strikes land)
+    if (theme === 'storm' && stage.def.event) {
+      for (const i of stage.def.event.platforms) {
+        const pl = stage.platforms[i];
+        const rx = pl.x + pl.w / 2;
+        ctx.strokeStyle = th.rod;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(rx, pl.y);
+        ctx.lineTo(rx, pl.y - 26);
+        ctx.stroke();
+        ctx.fillStyle = th.rod;
+        ctx.beginPath();
+        ctx.arc(rx, pl.y - 28, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // motion rails first (show where movers travel → predictable)
     for (const pl of stage.platforms) {
       if (!pl.move) continue;
@@ -349,12 +426,40 @@
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    for (const pl of stage.platforms) {
-      const x = pl.px !== undefined ? SG.lerp(pl.px, pl.x, alpha) : pl.x;
-      const y = pl.py !== undefined ? SG.lerp(pl.py, pl.y, alpha) : pl.y;
+    stage.platforms.forEach((pl, idx) => {
+      let x = pl.px !== undefined ? SG.lerp(pl.px, pl.x, alpha) : pl.x;
+      let y = pl.py !== undefined ? SG.lerp(pl.py, pl.y, alpha) : pl.y;
       const moving = !!pl.move;
       const w = pl.w;
       const h = pl.h;
+      const hit = targeted(idx);
+      if (pl.off) {
+        // gone for now: a dashed outline shows where it will come back
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = theme === 'docks' ? 'rgba(255,235,200,0.55)' : 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = 2;
+        SG.roundRect(ctx, x, y, w, h, 4);
+        ctx.stroke();
+        ctx.restore();
+        if (theme === 'docks') {
+          // the dock is under the tide: ripples on the surface
+          ctx.strokeStyle = 'rgba(255,230,190,0.6)';
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 3; k++) {
+            const rx = x + w * (0.2 + k * 0.3) + Math.sin(time * 0.1 + k) * 4;
+            ctx.beginPath();
+            ctx.ellipse(rx, y + 4, 9 + ((time + k * 9) % 18) * 0.5, 2.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+        return;
+      }
+      if (hit && evv.phase === 'warn' && (evv.kind === 'drop')) {
+        // about to drop / flood: shake and flash
+        x += Math.sin(time * 1.7 + idx) * (1 + evv.t / 60);
+        y += Math.cos(time * 2.1) * 0.6;
+      }
       ctx.fillStyle = 'rgba(0,0,0,0.18)';
       ctx.fillRect(x + 3, y + h, w - 6, 4);
       ctx.fillStyle = moving ? th.mover : th.plat;
@@ -397,8 +502,134 @@
         }
         ctx.fill();
       }
+      // event overlays on targeted platforms
+      if (hit) {
+        const blink = Math.floor(time / (evv.phase === 'warn' && evv.t > 70 ? 4 : 8)) % 2 === 0;
+        if (evv.phase === 'warn') {
+          ctx.fillStyle = evv.kind === 'zap' ? 'rgba(255,240,90,0.55)' : 'rgba(255,80,60,0.5)';
+          if (blink) { SG.roundRect(ctx, x - 2, y - 2, w + 4, h + 6, 5); ctx.fill(); }
+          SG.drawWarnSign(ctx, x + w / 2, y - 16, 8);
+        } else if (evv.kind === 'zap') {
+          ctx.save();
+          ctx.shadowColor = '#fff36b';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = blink ? 'rgba(255,255,170,0.9)' : 'rgba(140,240,255,0.85)';
+          SG.roundRect(ctx, x - 2, y - 2, w + 4, h + 6, 5);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    });
+  }
+
+  // Lightning from the clouds to a platform (zap event).
+  function drawLightning(ctx, x, y, top, time, seed) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,210,0.95)';
+    ctx.shadowColor = '#9ff6ff';
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    let px = x;
+    ctx.moveTo(px, top);
+    const n = 9;
+    for (let i = 1; i <= n; i++) {
+      const yy = top + ((y - top) * i) / n;
+      px = x + (i === n ? 0 : (SG.hash01(seed * 31 + i + Math.floor(time / 3) * 7) - 0.5) * 34);
+      ctx.lineTo(px, yy);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Pickup in the world: a sparkle while it is about to appear, then a bobbing bubble.
+  function drawItem(ctx, it, time) {
+    const cx = it.x + it.w / 2;
+    const cy = it.y + it.h / 2;
+    const col = SG.ITEM_COLORS[it.kind];
+    if (it.state === 'warn') {
+      const k = it.t / SG.R.ITEM_WARN;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.4 * k;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 14 + (1 - k) * 18, time * 0.05, time * 0.05 + Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = col;
+      SG.starPath(ctx, cx, cy, 4 + k * 4, time * 0.1);
+      ctx.fill();
+      return;
+    }
+    const left = SG.R.ITEM_WARN + SG.R.ITEM_LIFE - it.t;
+    if (left < 120 && Math.floor(left / 6) % 2 === 0) return; // about to vanish: blink
+    const bob = Math.sin(time * 0.08) * 3;
+    ctx.save();
+    ctx.shadowColor = col;
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy + bob, 13, 0, Math.PI * 2);
+    ctx.stroke();
+    SG.drawItemIcon(ctx, it.kind, cx, cy + bob, 9);
+  }
+
+  // Bass speakers at the edges of the neon stage (pulse during the warning, boom on the drop).
+  function drawSpeakers(ctx, stage, evv, time) {
+    const gy = stage.groundY;
+    const beat = evv && evv.phase === 'warn' ? Math.max(0, 1 - ((evv.t % 30) / 30)) * (0.4 + evv.t / 200) : evv && evv.phase === 'active' ? 1 - evv.t / evv.dur : 0;
+    for (const x of [14, stage.width - 50]) {
+      ctx.fillStyle = '#1b1d33';
+      SG.roundRect(ctx, x, gy - 64, 36, 64, 6);
+      ctx.fill();
+      ctx.strokeStyle = '#ff5cf2';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      for (const [cy, r] of [[gy - 46, 9], [gy - 18, 12]]) {
+        ctx.fillStyle = '#0c0d1a';
+        ctx.beginPath();
+        ctx.arc(x + 18, cy, r + beat * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = `rgba(57,243,255,${0.4 + beat * 0.6})`;
+        ctx.stroke();
+      }
+    }
+    if (evv && evv.phase === 'active') {
+      const k = evv.t / evv.dur;
+      ctx.strokeStyle = `rgba(255,92,242,${1 - k})`;
+      ctx.lineWidth = 4;
+      for (const x of [32, stage.width - 32]) {
+        ctx.beginPath();
+        ctx.ellipse(x, gy, 40 + k * stage.width * 0.55, 10 + k * 6, 0, Math.PI, 0);
+        ctx.stroke();
+      }
     }
   }
+
+  // Small ⚠ sign used to announce events.
+  SG.drawWarnSign = function (ctx, x, y, r) {
+    ctx.fillStyle = '#ffd23f';
+    ctx.strokeStyle = '#1a1030';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y + r * 0.8);
+    ctx.lineTo(x - r, y + r * 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#1a1030';
+    ctx.fillRect(x - 1, y - r * 0.4, 2, r * 0.65);
+    ctx.fillRect(x - 1, y + r * 0.4, 2, 2);
+  };
 
   // ============================================================== world
   SG.drawWorld = function (ctx, world, cam, vis, alpha, opts) {
@@ -417,14 +648,23 @@
     ctx.scale(cam.zoom, cam.zoom);
     ctx.translate(-cam.x, -cam.top);
     drawGround(ctx, stage, cam, time);
-    drawPlatforms(ctx, stage, alpha, time);
+    const evv = eventView(world);
+    if (stage.def.theme === 'neon' && stage.def.event && world.useEvents) drawSpeakers(ctx, stage, evv, time);
+    drawPlatforms(ctx, stage, alpha, time, evv);
+    if (evv && evv.kind === 'zap' && evv.phase === 'active') {
+      for (const i of evv.targets) {
+        const pl = stage.platforms[i];
+        drawLightning(ctx, pl.x + pl.w / 2, pl.y - 28, cam.top - 10, time, i + 1);
+      }
+    }
+    if (world.item) drawItem(ctx, world.item, time);
     // fighters (draw the higher one last so the attacker reads on top)
     const order = world.players.slice().sort((a, b) => b.y - a.y);
     for (const p of order) {
       const ok = p.px !== undefined && Math.abs(p.px - p.x) < 40 && Math.abs(p.py - p.y) < 40;
       const x = ok ? SG.lerp(p.px, p.x, alpha) : p.x;
       const y = ok ? SG.lerp(p.py, p.y, alpha) : p.y;
-      SG.drawFighter(ctx, p, vis[p.index], x, y);
+      SG.drawFighter(ctx, p, vis[p.index], x, y, { outline: opts.outlines });
       if (opts.labels) drawTag(ctx, p, x, y, opts.names[p.index], cam.zoom);
     }
     SG.FX.draw(ctx);
@@ -435,7 +675,7 @@
       const sy = (p.y + p.h - cam.top) * cam.zoom;
       if (sy < 4) {
         const sx = (p.x + p.w / 2 - cam.x) * cam.zoom;
-        ctx.fillStyle = SG.PALETTE[p.index].body;
+        ctx.fillStyle = SG.palFor ? SG.palFor(p.index).body : SG.PALETTE[p.index].body;
         ctx.strokeStyle = '#fff';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -466,7 +706,7 @@
     ctx.globalAlpha = p.invuln > 0 ? 0.6 : 0.95;
     ctx.font = `bold 11px ${FONT}`;
     const tw = ctx.measureText(name).width + 22;
-    ctx.fillStyle = SG.PALETTE[p.index].ink;
+    ctx.fillStyle = SG.palFor ? SG.palFor(p.index).ink : SG.PALETTE[p.index].ink;
     SG.roundRect(ctx, -tw / 2, -9, tw, 16, 8);
     ctx.fill();
     ctx.beginPath();
@@ -580,6 +820,34 @@
         ctx.globalAlpha = 1;
       }
     }
+    // power-ups (icon + time ring) and dodge cooldown under each name
+    for (let i = 0; i < 2; i++) {
+      const p = world.players[i];
+      const side = i === 0 ? -1 : 1;
+      if (p.effect) {
+        const ix = VW / 2 + side * 176;
+        const total = p.effect === 'shield' ? SG.R.SHIELD_TICKS : SG.R.EFFECT_TICKS;
+        ctx.fillStyle = 'rgba(10,12,30,0.7)';
+        ctx.beginPath();
+        ctx.arc(ix, 33, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = SG.ITEM_COLORS[p.effect];
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(ix, 33, 15, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * p.effectT) / total);
+        ctx.stroke();
+        SG.drawItemIcon(ctx, p.effect, ix, 33, 9);
+      }
+      if (world.stage.dodge) {
+        const bx = VW / 2 + side * 128 - 18;
+        const ready = p.dashCd === 0;
+        const k = ready ? 1 : 1 - p.dashCd / SG.R.DASH_COOLDOWN;
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(bx, 51, 36, 3);
+        ctx.fillStyle = ready ? (i === 0 ? '#ff9a90' : '#8cc8ff') : 'rgba(255,255,255,0.55)';
+        ctx.fillRect(bx, 51, 36 * k, 3);
+      }
+    }
     // centre: timer or elapsed
     if (opts.timeLimit > 0) {
       const left = opts.timeLimit * C.TICK_RATE - world.tick;
@@ -587,8 +855,34 @@
       SG.text(ctx, world.suddenDeath ? 'SD' : fmtTime(left), VW / 2, 30, { size: 20, weight: '900', color: urgent && Math.floor(time / 15) % 2 ? '#ff5a5a' : '#fff' });
       SG.text(ctx, t('timer'), VW / 2, 47, { size: 9, color: 'rgba(255,255,255,0.6)', weight: 'normal' });
     } else {
-      SG.text(ctx, practice ? t('practiceTag') : 'VS', VW / 2, 28, { size: practice ? 12 : 16, weight: '900', color: '#ffffff' });
+      const tag = opts.mode === 'tutorial' ? t('tutorialTag') : practice ? t('practiceTag') : 'VS';
+      SG.text(ctx, tag, VW / 2, 28, { size: practice ? 12 : 16, weight: '900', color: '#ffffff' });
       SG.text(ctx, SG.fmtElapsed(world.tick), VW / 2, 46, { size: 10, weight: 'normal', color: 'rgba(255,255,255,0.7)' });
+    }
+    // rule tag under the score panel (Chaos modifier)
+    let tagY = opts.bestOf > 1 ? 78 : 66;
+    if (opts.rules === 'chaos') {
+      SG.text(ctx, t('chaosTag', t('chaos_' + opts.chaos)), VW / 2, tagY, { size: 10, weight: '900', color: '#ff9cf9', stroke: 'rgba(0,0,0,0.6)', strokeWidth: 3 });
+      tagY += 13;
+    }
+    hud.nextTagY = tagY;
+    // stage event banner: announced early, with a countdown
+    const evv = SG.eventView(world);
+    if (evv && world.phase === 'playing') {
+      const name = world.stage.def.event.name || evv.kind;
+      const arrow = evv.kind === 'wind' ? (evv.dir > 0 ? '  →' : '  ←') : '';
+      let label;
+      if (evv.phase === 'warn') label = t('evWarn', t('ev_' + name) + arrow, Math.ceil((SG.R.EVENT_WARN - evv.t) / C.TICK_RATE));
+      else label = t('ev_' + name) + arrow + '!';
+      const by = VH - 22; // over the ground strip: never hides a platform or a power-up
+      ctx.font = `900 15px ${FONT}`;
+      const bw = ctx.measureText(label).width + 44;
+      const flash = evv.phase === 'warn' && Math.floor(time / 8) % 2 === 0;
+      ctx.fillStyle = evv.phase === 'warn' ? (flash ? 'rgba(120,20,20,0.82)' : 'rgba(40,10,20,0.78)') : 'rgba(20,20,50,0.75)';
+      SG.roundRect(ctx, VW / 2 - bw / 2, by - 13, bw, 26, 13);
+      ctx.fill();
+      SG.drawWarnSign(ctx, VW / 2 - bw / 2 + 16, by, 7);
+      SG.text(ctx, label, VW / 2 + 8, by, { size: 15, weight: '900', color: evv.phase === 'warn' ? '#ffd23f' : '#ffffff' });
     }
     // round pips
     if (opts.bestOf > 1) {
@@ -606,7 +900,7 @@
         }
       }
     }
-    if (practice) SG.text(ctx, t('practiceHint'), VW - 10, VH - 12, { size: 11, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: 'rgba(0,0,0,0.5)', strokeWidth: 3 });
+    if (practice && opts.mode !== 'tutorial') SG.text(ctx, t('practiceHint'), VW - 10, VH - 12, { size: 11, align: 'right', color: 'rgba(255,255,255,0.75)', stroke: 'rgba(0,0,0,0.5)', strokeWidth: 3 });
 
     // countdown
     if (world.phase === 'countdown') {
@@ -658,6 +952,74 @@
     }
   };
 
+  // ============================================================== tutorial / first-use hint
+  const TUT_NEED = { move: 160, jump: 2, dodge: 2 };
+  SG.drawTutorial = function (ctx, session, keys, time) {
+    const t = SG.t;
+    const tut = session.tut;
+    const n = SG.keyName;
+    const k = keys.p1;
+    const total = SG.TUTORIAL.length;
+    const x = VW / 2 - 260;
+    const y = 72;
+    ctx.fillStyle = 'rgba(10,12,34,0.84)';
+    SG.roundRect(ctx, x, y, 520, 68, 14);
+    ctx.fill();
+    ctx.strokeStyle = tut.flash > 0 ? '#7cff6b' : 'rgba(255,210,63,0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    if (tut.done) {
+      SG.text(ctx, t('tutDone'), VW / 2, y + 22, { size: 20, weight: '900', color: '#7cff6b' });
+      if (Math.floor(time / 30) % 2 === 0) SG.text(ctx, t('tutFinish'), VW / 2, y + 48, { size: 13, color: '#ffd23f' });
+      return;
+    }
+    const id = SG.TUTORIAL[tut.step];
+    SG.text(ctx, t('tutStep', tut.step + 1, total), x + 14, y + 16, { size: 11, align: 'left', color: 'rgba(255,255,255,0.7)', weight: 'normal' });
+    const line = t('tut_' + id, n(k.left), n(k.right), n(k.jump), n(k.dodge));
+    SG.text(ctx, line, VW / 2, y + 37, { size: 16, weight: '900', color: '#fff' });
+    // progress pips / bar
+    const have = id === 'move' ? tut.walked : id === 'jump' ? tut.jumps : id === 'dodge' ? tut.dashes : 0;
+    if (TUT_NEED[id]) {
+      const kk = Math.min(1, have / TUT_NEED[id]);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(VW / 2 - 80, y + 54, 160, 5);
+      ctx.fillStyle = '#ffd23f';
+      ctx.fillRect(VW / 2 - 80, y + 54, 160 * kk, 5);
+    }
+    for (let i = 0; i < total; i++) {
+      ctx.beginPath();
+      ctx.arc(x + 520 - 16 - (total - 1 - i) * 13, y + 16, 4, 0, Math.PI * 2);
+      ctx.fillStyle = i < tut.step ? '#7cff6b' : i === tut.step ? '#ffd23f' : 'rgba(255,255,255,0.25)';
+      ctx.fill();
+    }
+    if (tut.flash > 0) {
+      ctx.globalAlpha = Math.min(1, tut.flash / 20);
+      SG.text(ctx, t('tutNice'), VW / 2, 168, { size: 30, weight: '900', color: '#7cff6b', stroke: '#1a1030', strokeWidth: 6 });
+      ctx.globalAlpha = 1;
+    }
+  };
+
+  SG.drawHint = function (ctx, session, keys) {
+    const t = SG.t;
+    const a = Math.min(1, session.hint / 30);
+    if (a <= 0) return;
+    const n = SG.keyName;
+    ctx.globalAlpha = a;
+    const x = VW / 2 - 250;
+    const y = 72; // just under the score panel, clear of the countdown
+    ctx.fillStyle = 'rgba(10,12,34,0.88)';
+    SG.roundRect(ctx, x, y, 500, 92, 14);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,210,63,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    SG.text(ctx, t('hintTitle'), VW / 2, y + 16, { size: 13, weight: '900', color: '#ffd23f' });
+    SG.text(ctx, t('hintDodge', n(keys.p1.dodge), n(keys.p2.dodge)), VW / 2, y + 38, { size: 13, color: '#fff', weight: 'normal' });
+    SG.text(ctx, t('hintItems'), VW / 2, y + 57, { size: 13, color: '#fff', weight: 'normal' });
+    SG.text(ctx, t('hintEvents'), VW / 2, y + 76, { size: 13, color: '#fff', weight: 'normal' });
+    ctx.globalAlpha = 1;
+  };
+
   // ============================================================== debug overlay
   SG.drawDebug = function (ctx, game, fps) {
     const lines = [`FPS ${fps}   screen ${game.stack.join('>')}`];
@@ -667,10 +1029,11 @@
       lines.push(`phase ${w.phase}  tick ${w.tick}  time ${w.time}  round ${w.round}  cd ${w.countdown}`);
       for (const p of w.players) {
         lines.push(`P${p.index + 1} pos ${p.x.toFixed(1)},${p.y.toFixed(1)}  v ${p.vx.toFixed(1)},${p.vy.toFixed(2)}`);
-        lines.push(`   gnd ${p.onGround ? 1 : 0} ride ${p.riding} coy ${p.coyote} buf ${p.jumpBuffer} inv ${p.invuln}`);
+        lines.push(`   gnd ${p.onGround ? 1 : 0} ride ${p.riding} coy ${p.coyote} buf ${p.jumpBuffer} inv ${p.invuln} dash ${p.dash}/${p.dashCd} stun ${p.stun} fx ${p.effect || '-'}${p.effect ? ':' + p.effectT : ''}`);
       }
       const ov = SG.overlaps(w.players[0], w.players[1]);
-      lines.push(`contact ${ov ? 'YES' : 'no'}`);
+      const it = w.item ? `${w.item.kind}:${w.item.state}` : '-';
+      lines.push(`contact ${ov ? 'YES' : 'no'}  rules ${w.opts.rules}  item ${it}  event ${w.ev ? w.ev.phase + ' ' + w.ev.t : '-'}  wind ${w.stage.wind}`);
       if (s.online) {
         const o = s.online;
         const n = game.net;
@@ -679,7 +1042,7 @@
       if (s.ai) lines.push(`AI L${s.ai.level} ${s.ai.mode}  plan ${s.ai.planLen}  in ${['left', 'right', 'jumpHeld'].filter((k) => s.aiInput[k]).join('+') || '-'}`);
     }
     ctx.font = `12px Consolas, monospace`;
-    const w = 380;
+    const w = 600;
     ctx.fillStyle = 'rgba(0,0,0,0.72)';
     ctx.fillRect(6, VH - 10 - lines.length * 15, w, lines.length * 15 + 6);
     ctx.fillStyle = '#5f5';

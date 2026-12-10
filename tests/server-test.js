@@ -84,10 +84,10 @@ async function waitForServer() {
   const A = client();
   const B = client();
   await Promise.all([A.open, B.open]);
-  A.send({ t: 'create', v: 1, opts: { stageId: 'docks', winScore: 2 } });
+  A.send({ t: 'create', v: 2, opts: { stageId: 'docks', winScore: 2 } });
   const created = await A.wait((m) => m.t === 'created', 'created');
   if (!/^\d{4}$/.test(created.code)) fail('bad code ' + created.code);
-  B.send({ t: 'join', v: 1, code: created.code });
+  B.send({ t: 'join', v: 2, code: created.code });
   const sa = await A.wait((m) => m.t === 'start', 'start A');
   const sb = await B.wait((m) => m.t === 'start', 'start B');
   if (sa.you !== 0 || sb.you !== 1 || sb.opts.stageId !== 'docks' || sb.opts.winScore !== 2) fail('start messages wrong');
